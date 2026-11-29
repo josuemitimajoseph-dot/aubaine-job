@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AUBAINE JOB</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <img src="icons/icon48.png" alt="" width="32" height="32" />
+      <div class="brand-text">
+        <strong>AUBAINE JOB</strong>
+        <span>Assistant de candidature</span>
+      </div>
+      <span class="status-dot" id="statusDot" title="Non connecté"></span>
+    </header>
+
+    <main id="main">
+      <section id="loadingView" class="view">
+        <p class="muted">Chargement…</p>
+      </section>
+
+      <section id="loginView" class="view hidden">
+        <h1>Connectez-vous</h1>
+        <p class="muted">Utilisez votre compte AUBAINE JOB. Votre mot de passe n’est jamais stocké.</p>
+        <form id="loginForm" autocomplete="on">
+          <label for="email">Adresse e-mail</label>
+          <input id="email" name="email" type="email" autocomplete="username" required placeholder="vous@exemple.com" />
+          <label for="password">Mot de passe</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" />
+          <button type="submit" class="primary" id="loginButton">Se connecter</button>
+          <p class="error hidden" id="loginError" role="alert"></p>
+        </form>
+        <p class="hint">
+          Pas encore de compte ?
+          <a href="https://aubaine-job.josuemitimajoseph.workers.dev" target="_blank" rel="noreferrer">Créer un compte</a>
+        </p>
+      </section>
+
+      <section id="appView" class="view hidden">
+        <div class="account">
+          <span class="avatar" id="avatar">A</span>
+          <div class="account-copy">
+            <strong id="accountEmail">—</strong>
+            <button type="button" class="link" id="signOutButton">Se déconnecter</button>
+          </div>
+        </div>
+
+        <div class="page-card">
+          <span class="page-label">Page actuelle</span>
+          <strong id="pageHost">—</strong>
+          <p id="pageTitle" class="muted small">—</p>
+          <span class="field-count" id="fieldCount">Analyse…</span>
+          <p class="error hidden" id="scanError" role="alert"></p>
+        </div>
+
+        <label class="switch">
+          <input type="checkbox" id="protectExisting" checked />
+          <span>Ne pas écraser les champs déjà remplis</span>
+        </label>
+
+        <button type="button" class="primary" id="fillButton">Remplir cette page</button>
+        <button type="button" class="secondary hidden" id="undoButton">Annuler le remplissage</button>
+        <section id="submitSection" class="submit-section hidden">
+          <h2>Envoi après vérification</h2>
+          <p>Après le remplissage, la vérification est lancée automatiquement. Relisez les réponses, ajoutez votre CV, vos consentements et les informations manquantes avant d’envoyer.</p>
+          <button type="button" class="secondary" id="inspectButton">Revérifier le bouton d’envoi</button>
+          <div id="submitReview" class="submit-review hidden">
+            <p id="submitTarget"></p>
+            <label><input type="checkbox" id="reviewConfirmed" /> J’ai relu les réponses et confirmé que le dossier est exact et complet.</label>
+            <button type="button" class="primary" id="submitButton" disabled>Envoyer cette candidature</button>
+          </div>
+          <p class="error hidden" id="submitError" role="alert"></p>
+          <p class="hint hidden" id="submitResult" role="status"></p>
+        </section>
+
+        <div class="progress hidden" id="progress" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="progressText">Préparation…</span>
+        </div>
+
+        <div class="result hidden" id="result" role="status"></div>
+        <div class="result error-box hidden" id="resultError" role="alert"></div>
+
+        <p class="safety">
+          <strong>Envoi uniquement après votre accord.</strong> Aucun consentement, CAPTCHA ou fichier n’est traité automatiquement. Une confirmation du site est nécessaire pour considérer le dossier comme envoyé.
+        </p>
+
+        <details class="help">
+          <summary>Comment ça marche ?</summary>
+          <ol>
+            <li>Ouvrez une offre et son formulaire de candidature.</li>
+            <li>Cliquez sur l’icône AUBAINE JOB, puis sur « Remplir cette page ».</li>
+            <li>Relisez les champs en vert, ajoutez votre CV et les consentements requis, puis vérifiez et confirmez l’envoi.</li>
+          </ol>
+          <p>L’IA ne remplit jamais un mot de passe, un consentement, une case à cocher ou un fichier.</p>
+        </details>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <a href="https://aubaine-job.josuemitimajoseph.workers.dev" target="_blank" rel="noreferrer">Ouvrir AUBAINE JOB</a>
+      <span>·</span>
+      <a href="mailto:aubaineservice6@gmail.com">Aide</a>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

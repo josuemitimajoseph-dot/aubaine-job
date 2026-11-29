@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aubaine-job",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-15",
+  "assets": {
+    "directory": "./dist/",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "SUPABASE_URL": "https://rqfmlnxkrnbldcktoeph.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_E8ZdatevvxoGskGPUzVuYw_NcKTIhRa"
+  }
+}

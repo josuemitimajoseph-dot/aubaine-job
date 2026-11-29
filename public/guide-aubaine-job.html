@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Guide d'utilisation d'AUBAINE JOB et de son extension de remplissage de candidatures.">
+  <title>Guide d’utilisation — AUBAINE JOB</title>
+  <link rel="icon" href="/aubaine-service-mark.png">
+  <style>
+    :root { font: 16px/1.65 "Segoe UI", Arial, sans-serif; color: #203447; background: #f3f6f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #12263a; color: #fff; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-width: 1100px; margin: auto; padding: 1rem 1.5rem; }
+    .brand { display: inline-flex; align-items: center; gap: .75rem; color: inherit; font-weight: 750; text-decoration: none; }
+    .brand img { width: 38px; height: 38px; border-radius: 8px; }
+    .bar a:not(.brand) { color: #fff; }
+    main { max-width: 920px; margin: 2rem auto 5rem; padding: 0 1.5rem; }
+    .hero, section { background: white; border: 1px solid #e0e7eb; border-radius: 12px; padding: clamp(1.2rem, 4vw, 2.25rem); margin-bottom: 1rem; }
+    .eyebrow { color: #a2422e; font-size: .78rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    h1 { margin: .25rem 0 .7rem; font-size: clamp(1.8rem, 5vw, 2.7rem); line-height: 1.2; }
+    h2 { margin: 0 0 .85rem; font-size: 1.45rem; line-height: 1.25; }
+    h3 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+    p { margin: .6rem 0 1rem; }
+    .muted { color: #607587; }
+    a { color: #913922; }
+    .actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.2rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: .75rem 1rem; border-radius: 7px; border: 1px solid #d6e0e6; font-weight: 700; text-decoration: none; }
+    .btn-primary { background: #ae4a35; border-color: #ae4a35; color: white; }
+    .btn-secondary { background: #fff; color: #31485b; }
+    .toc { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.4rem; }
+    .toc a { padding: .35rem .7rem; border-radius: 99px; background: #edf2f5; color: #31485b; font-size: .85rem; text-decoration: none; }
+    li { margin: .35rem 0; }
+    ol, ul { padding-left: 1.4rem; }
+    .notice { border-left: 4px solid #ae4a35; border-radius: 5px; padding: .85rem 1rem; background: #fff3ee; }
+    .success { border-left-color: #2f7865; background: #e8f4ef; }
+    code { overflow-wrap: anywhere; border-radius: 4px; background: #eef2f4; padding: .12rem .3rem; font-size: .9em; }
+    table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+    td, th { padding: .65rem .5rem; text-align: left; border-bottom: 1px solid #e5ebee; vertical-align: top; }
+    th { color: #445d6f; }
+    footer { text-align: center; padding: 1.5rem; color: #607587; font-size: .86rem; }
+    @media print { :root { background: #fff; } header, .actions, .toc { display: none; } main { margin: 0 auto; } section, .hero { border: none; break-inside: avoid; padding: .5rem 0; } a { color: inherit; } }
+  </style>
+</head>
+<body>
+  <header><div class="bar">
+    <a class="brand" href="/"><img src="/aubaine-service-mark.png" alt="">AUBAINE JOB</a>
+    <a href="/">Retour à l’application</a>
+  </div></header>
+  <main>
+    <div class="hero">
+      <span class="eyebrow">Aubaine Service · Bukavu, RDC</span>
+      <h1>Guide d’utilisation</h1>
+      <p class="muted">Créez votre espace, organisez vos candidatures et remplissez les formulaires avec l’extension Chrome/Edge. <strong>Vous restez seul responsable de l’envoi.</strong></p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/aubaine-job-extension.zip?v=1.1.4" download>Télécharger l’extension</a>
+        <a class="btn btn-secondary" href="/guide-aubaine-job.md" download>Télécharger le guide complet (.md)</a>
+        <a class="btn btn-secondary" href="#" onclick="window.print(); return false">Imprimer / enregistrer en PDF</a>
+      </div>
+      <nav class="toc" aria-label="Sommaire">
+        <a href="#compte">Compte</a><a href="#profil">Profil</a><a href="#cvs">CV et adaptation</a><a href="#candidatures">Candidatures</a>
+        <a href="#installation">Installer l’extension</a><a href="#remplir">Remplir un formulaire</a>
+        <a href="#limites">IA et sécurité</a><a href="#sauvegardes">Sauvegardes</a><a href="#depannage">Dépannage</a><a href="#contact">Contact</a>
+      </nav>
+    </div>
+
+    <section id="compte">
+      <h2>1. Créer votre compte</h2>
+      <ol>
+        <li>Ouvrez <a href="/">AUBAINE JOB</a>, puis choisissez <strong>Première visite ? Créer un compte</strong>.</li>
+        <li>Renseignez votre nom, votre adresse e-mail et un mot de passe d’au moins huit caractères.</li>
+        <li>Votre espace s’ouvre directement ; aucun e-mail de confirmation n’est nécessaire.</li>
+      </ol>
+      <p><strong>Mot de passe oublié ?</strong> Utilisez le lien de l’écran de connexion et suivez l’e-mail de réinitialisation. Si le lien a expiré, demandez-en un autre.</p>
+    </section>
+
+    <section id="profil">
+      <h2>2. Compléter votre profil maître</h2>
+      <p>Dans <strong>Profil maître</strong>, indiquez vos coordonnées, votre titre professionnel, un résumé, vos expériences, diplômes, compétences, langues et réalisations. Enregistrez vos modifications.</p>
+      <p class="notice"><strong>Conseil :</strong> l’IA s’appuie sur ce profil. Relisez-le avant une candidature : si une donnée manque, ne comptez pas sur l’IA pour la deviner.</p>
+    </section>
+
+    <section id="cvs">
+      <h2>3. Importer votre CV et l’adapter aux offres</h2>
+      <p>Dans <strong>Mes CVs</strong>, importez votre CV en <strong>PDF, Word (.docx) ou texte</strong> (6 Mo maximum pour un PDF), ou collez son contenu. Cliquez ensuite sur <strong>Analyser avec l’IA</strong>.</p>
+      <p>L’IA extrait vos coordonnées, votre titre, votre résumé, vos expériences, vos diplômes, vos certificats, vos autres qualifications et vos compétences. Elle <strong>n’invente rien</strong> : les informations absentes restent vides et sont signalées. Vérifiez le résultat, puis cliquez sur <strong>Enregistrer le CV et compléter mon profil</strong>. Le premier CV importé devient le CV principal.</p>
+      <p>Pour adapter le CV à une offre, collez l’annonce dans la fiche de candidature (champ <strong>Description de l’offre</strong>), ouvrez <strong>Préparation</strong>, puis cliquez sur <strong>Adapter mon CV avec l’IA</strong>. Vous obtenez un CV reformulé, une lettre de motivation et des questions d’entretien probables.</p>
+      <ul>
+        <li>Relisez chaque section : l’IA reformule uniquement ce qui figure dans votre CV.</li>
+        <li><strong>Utiliser la lettre dans le brouillon</strong> reprend la lettre dans le dossier.</li>
+        <li><strong>Enregistrer cette version</strong> conserve l’adaptation pour ce dossier.</li>
+        <li><strong>Exporter en Word</strong> télécharge le CV adapté au format <code>.docx</code>.</li>
+      </ul>
+      <p class="notice">L’ancien format <code>.doc</code> n’est pas pris en charge : enregistrez le fichier en <code>.docx</code> ou <code>.pdf</code>. Votre CV reste privé et n’est jamais envoyé à une entreprise sans votre action.</p>
+      <h3>Dossier complet et justificatifs</h3>
+      <p>Dans <strong>Profil maître</strong>, indiquez vos diplômes, certifications et autres qualifications vérifiées. Dans <strong>Préparation → Dossier complet pour cette offre</strong>, retrouvez le profil, le CV principal ou adapté et la lettre. La liste des éléments manquants bloque l’export d’un dossier incomplet.</p>
+      <p>Ajoutez si besoin vos scans de diplômes, certificats, attestations et permis (PDF, PNG ou JPG, 5 Mo par pièce, 20 Mo au total), puis exportez le dossier en Word ou en ZIP avec justificatifs. Les pièces sont assemblées localement et <strong>ne sont ni sauvegardées ni envoyées automatiquement</strong>. Le Word et le ZIP téléchargés ne sont pas chiffrés : protégez-les et déposez-les vous-même sur le site employeur.</p>
+    </section>
+
+    <section id="candidatures">
+      <h2>4. Rechercher et suivre une candidature</h2>
+      <p><strong>Recherche</strong> propose des raccourcis vers LinkedIn Jobs, Indeed RDC et Google Jobs, ainsi que <a href="https://www.emploi.cd/" target="_blank" rel="noopener noreferrer">Emploi.cd</a>, <a href="https://www.optioncarriere.cd/" target="_blank" rel="noopener noreferrer">Optioncarriere RDC</a>, <a href="https://www.mediacongo.net/emplois.html" target="_blank" rel="noopener noreferrer">MediaCongo — offres d’emploi</a> et <a href="https://www.tala-com.com/offres-demploi" target="_blank" rel="noopener noreferrer">Tala-Com — offres d’emploi</a>.</p>
+      <p>Le groupe <strong>Nations Unies · emplois et volontariat</strong> regroupe <a href="https://careers.un.org/" target="_blank" rel="noopener noreferrer">ONU Carrières</a>, <a href="https://www.wfp.org/careers" target="_blank" rel="noopener noreferrer">PAM</a>, <a href="https://www.who.int/careers" target="_blank" rel="noopener noreferrer">OMS</a>, <a href="https://www.unicef.org/careers" target="_blank" rel="noopener noreferrer">UNICEF</a>, <a href="https://www.undp.org/careers" target="_blank" rel="noopener noreferrer">PNUD</a>, <a href="https://app.unv.org/" target="_blank" rel="noopener noreferrer">UNV</a>, HCR, OIM, FAO, UNFPA, ONU Femmes, UNESCO, OIT, UNOPS et UIT. Cette sélection n’est pas exhaustive. Les liens directs restent accessibles sans mots-clés lorsque <strong>Offres publiées</strong> est activé. Vérifiez vous-même les critères et que l’opportunité est encore ouverte.</p>
+      <p>Le groupe <strong>Emploi humanitaire · ONG et développement</strong> ajoute <a href="https://reliefweb.int/jobs" target="_blank" rel="noopener noreferrer">ReliefWeb Jobs</a>, <a href="https://www.humanitairejobs.org/fr" target="_blank" rel="noopener noreferrer">Humanitaire Jobs</a>, <a href="https://jobs.ngoportal.africa/" target="_blank" rel="noopener noreferrer">NGO Jobs Africa</a>, <a href="https://www.impactpool.org/jobs" target="_blank" rel="noopener noreferrer">Impactpool</a>, <a href="https://unjobs.org/" target="_blank" rel="noopener noreferrer">UNjobs</a>, <a href="https://www.devex.com/jobs" target="_blank" rel="noopener noreferrer">Devex Jobs</a>, <a href="https://pollsafrica.com/jobs" target="_blank" rel="noopener noreferrer">PollsAfrica Jobs</a>, <a href="https://www.coordinationsud.org/espace-emploi/" target="_blank" rel="noopener noreferrer">Coordination SUD</a>, <a href="https://www.jobnetafrica.com/" target="_blank" rel="noopener noreferrer">JobnetAfrica</a> et <a href="https://www.africareers.net/" target="_blank" rel="noopener noreferrer">AfriCareers</a>. UNjobs est indépendant de l’ONU ; Devex peut bloquer l’accès automatisé. Certains sites proposent des services payants facultatifs : vérifiez leurs conditions avant tout paiement. Ces liens directs restent accessibles sans mots-clés si <strong>Offres publiées</strong> est activé.</p>
+      <p>Le bouton <strong>Chercher des offres adaptées</strong> interroge à la demande le flux RSS public de ReliefWeb selon vos titres, secteurs et lieux cibles, puis classe les annonces d’après votre profil maître. Aucune coordonnée n’est transmise à ReliefWeb. Le classement est indicatif : lisez l’annonce complète, vérifiez la date limite et vos qualifications. <strong>Enregistrer et préparer</strong> crée une fiche à relire ; aucun envoi n’a lieu. Seul ReliefWeb est interrogé automatiquement ; les autres portails restent des raccourcis.</p>
+      <p>Le <strong>pilotage automatique</strong> (Paramètres) lance chaque jour la recherche et ajoute jusqu’à 3 offres pertinentes au suivi. Ce réglage reste dans votre navigateur et n’envoie aucune candidature.</p>
+      <p>Tous les canaux, modes de travail et types de contrat sont actifs par défaut. Pour un espace créé avant cette version, utilisez <strong>Activer toutes les options</strong> puis <strong>Enregistrer mes critères</strong>. Les liens ciblés nécessitent un titre ou un secteur ; les portails généraux restent accessibles immédiatement.</p>
+      <p class="notice">MediaCongo présente ses offres comme certifiées et précise qu’aucun frais ne doit être exigé pour postuler, passer un entretien ou suivre une formation. AUBAINE JOB ne vérifie pas les annonces : ne versez jamais d’argent pour une candidature.</p>
+      <p>Dans <strong>Candidatures</strong>, créez une fiche avec l’entreprise, le poste et le lien de l’offre. Suivez sa compatibilité et son statut, puis utilisez <strong>Préparation</strong> pour rédiger un brouillon à relire.</p>
+      <p><strong>Rapports</strong> permet d’exporter vos candidatures en HTML ou Word (.docx), avec un filtre par date, leur source, leur lien et la date de relance. Les relances échues sont signalées, mais l’envoi déclaré dans le dossier ne prouve pas la réception : vérifiez-la sur le site employeur.</p>
+    </section>
+
+    <section id="installation">
+      <h2>5. Installer l’extension Chrome ou Edge</h2>
+      <ol>
+        <li><a href="/aubaine-job-extension.zip?v=1.1.4" download>Téléchargez le ZIP de l’extension</a> et <strong>extrayez-le</strong> dans un dossier que vous conserverez.</li>
+        <li>Ouvrez <code>chrome://extensions</code> dans Chrome, ou <code>edge://extensions</code> dans Edge.</li>
+        <li>Activez le <strong>Mode développeur</strong>.</li>
+        <li>Cliquez sur <strong>Charger l’extension non empaquetée</strong> et sélectionnez le dossier extrait <code>aubaine-job-extension</code> (celui contenant <code>manifest.json</code>).</li>
+        <li>Épinglez l’icône AUBAINE JOB dans la barre d’outils.</li>
+      </ol>
+      <p class="notice">Ne sélectionnez pas le fichier ZIP lui-même et ne supprimez pas le dossier après l’installation.</p>
+    </section>
+
+    <section id="remplir">
+      <h2>6. Remplir un formulaire de candidature</h2>
+      <ol>
+        <li>Sur le site de l’employeur ou un portail, ouvrez le <strong>formulaire de candidature</strong>.</li>
+        <li>Cliquez sur l’icône de l’extension et connectez-vous avec votre compte AUBAINE JOB.</li>
+        <li>Vérifiez le nombre de champs détectés, puis cliquez sur <strong>Remplir cette page</strong>.</li>
+        <li>Relisez les réponses <strong>encadrées en vert</strong>. Ajoutez votre CV et cochez les consentements vous-même.</li>
+        <li>Sur un site compatible, cliquez sur <strong>Vérifier avant l’envoi</strong>, contrôlez le site et le bouton affichés, puis cochez l’attestation de relecture et cliquez sur <strong>Envoyer cette candidature</strong>.</li>
+        <li>Vérifiez la confirmation sur le site employeur. Si le site présente une étape supplémentaire, terminez-la vous-même ; un clic ne prouve pas la réception.</li>
+      </ol>
+      <p class="notice success">Par défaut, l’extension préserve les champs déjà saisis. <strong>Annuler le remplissage</strong> restaure les valeurs précédentes.</p>
+    </section>
+
+    <section id="limites">
+      <h2>7. IA, limites et sécurité</h2>
+      <table>
+        <thead><tr><th>Élément</th><th>Comportement</th></tr></thead>
+        <tbody>
+          <tr><td>Mot de passe, code de connexion</td><td>Jamais rempli</td></tr>
+          <tr><td>Case à cocher, consentement, bouton radio</td><td>Jamais modifié</td></tr>
+          <tr><td>CV et pièces jointes</td><td>Jamais ajoutés</td></tr>
+          <tr><td>Envoi de la candidature</td><td>Activé uniquement après vérification et accord explicite ; bloqué si le formulaire est incomplet, ambigu ou protégé par CAPTCHA</td></tr>
+        </tbody>
+      </table>
+      <p>L’IA utilise Gemini en priorité et Cloudflare Workers AI en secours. Selon la disponibilité des modèles, le remplissage peut prendre plus de temps ; la limite est de 30 demandes par heure et par compte.</p>
+      <p>Les données du profil et la description des champs sont envoyées au service IA pour préparer les réponses. Ne placez pas de données sensibles inutiles dans votre profil. Votre mot de passe n’est pas enregistré par l’extension.</p>
+    </section>
+
+    <section id="sauvegardes">
+      <h2>8. Sauvegarder et restaurer votre espace</h2>
+      <p>Dans <strong>Paramètres → Sauvegarder votre espace</strong>, choisissez une phrase secrète d’au moins 12 caractères, confirmez-la, puis cliquez sur <strong>Sauvegarde cloud automatique</strong> : sans identifiant Google, la copie chiffrée est enregistrée immédiatement dans votre espace Supabase privé ; avec un ID client OAuth public configuré, elle est envoyée sur Google Drive. Vous pouvez aussi utiliser <strong>Télécharger la sauvegarde</strong>. L’administrateur peut saisir l’ID public dans le même panneau, sans redéployer l’application ; aucun mot de passe Google ni secret OAuth ne doit être saisi.</p>
+      <p>Votre profil, vos préférences et vos candidatures sont <strong>chiffrés sur votre appareil avant l’envoi</strong>. Votre phrase secrète n’est pas conservée par le service. Si vous la perdez, la sauvegarde ne pourra pas être déchiffrée.</p>
+      <p>Pour restaurer, saisissez votre phrase secrète puis cliquez sur « Restaurer » à côté d’une sauvegarde Supabase, ou sélectionnez un fichier téléchargé depuis Drive. Le profil et les préférences seront remplacés ; les candidatures seront ajoutées, sans supprimer celles qui existent déjà.</p>
+    </section>
+
+    <section id="depannage">
+      <h2>9. Dépannage</h2>
+      <ul>
+        <li><strong>Aucun champ détecté :</strong> ouvrez complètement le formulaire et réessayez.</li>
+        <li><strong>Session expirée :</strong> reconnectez-vous dans l’extension.</li>
+        <li><strong>Page protégée :</strong> l’extension ne peut pas remplir les pages internes <code>chrome://</code> ou <code>edge://</code>.</li>
+        <li><strong>Champ non rempli :</strong> complétez-le manuellement. Certains portails utilisent des contrôles personnalisés ou des cadres non accessibles.</li>
+        <li><strong>Mise à jour :</strong> retéléchargez le ZIP, remplacez les fichiers du dossier extrait, puis cliquez sur <strong>Actualiser</strong> dans la page des extensions.</li>
+      </ul>
+    </section>
+
+    <section id="contact">
+      <h2>10. Nous contacter</h2>
+      <p>Aubaine Service · Bukavu, République démocratique du Congo</p>
+      <p><a href="mailto:aubaineservice6@gmail.com">aubaineservice6@gmail.com</a> · <a href="mailto:josuemitimajoseph@gmail.com">josuemitimajoseph@gmail.com</a></p>
+      <p><a href="tel:+243851306600">+243 851 306 600</a> · <a href="tel:+243962864878">0962 864 878</a> · <a href="tel:+243823634117">0823 634 117</a></p>
+    </section>
+  </main>
+  <footer>© Aubaine Service — AUBAINE JOB. Les envois de candidatures restent soumis à votre autorisation.</footer>
+</body>
+</html>

@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildCvAdaptationMessages,
+  buildCvImportMessages,
+  sanitizeAdaptationResult,
+  sanitizeCvText,
+  sanitizeImportResult,
+} from "./cv";
+
+describe("sanitizeCvText", () => {
+  it("nettoie et borne le texte du CV", () => {
+    const result = sanitizeCvText("  Expérience\u0000\n\n\n\nDéveloppeur   web  ");
+    expect(result).toBe("Expérience\n\nDéveloppeur web");
+    expect(sanitizeCvText("a".repeat(40_000))).toHaveLength(30_000);
+  });
+});
+
+describe("sanitizeImportResult", () => {
+  it("accepte un profil structuré et limite chaque champ", () => {
+    const result = sanitizeImportResult({
+      profile: {
+        fullName: "  Grâce  Mukendi ",
+        experience: "x".repeat(10_000),
+        education: "Licence informatique",
+        certifications: "Certificat de gestion de projet — 2025",
+        otherQualifications: "Permis B",
+        skills: "Excel, SQL",
+        languages: "Français, Swahili",
+      },
+      cvText: "CV complet",
+    });
+    expect(result?.profile.fullName).toBe("Grâce Mukendi");
+    expect(result?.profile.experience).toHaveLength(8000);
+    expect(result?.profile.skills).toBe("Excel, SQL");
+    expect(result?.profile.certifications).toBe("Certificat de gestion de projet — 2025");
+    expect(result?.profile.otherQualifications).toBe("Permis B");
+    expect(result?.cvText).toBe("CV complet");
+  });
+
+  it("rejette un résultat vide ou sans profil", () => {
+    expect(sanitizeImportResult(null)).toBeNull();
+    expect(sanitizeImportResult({ profile: {} })).toBeNull();
+    expect(sanitizeImportResult({ cvText: "texte" })).toBeNull();
+  });
+
+  it("déduit le texte du CV depuis l’expérience quand il manque", () => {
+    const result = sanitizeImportResult({
+      profile: { fullName: "Candidat", experience: "Expérience détaillée" },
+    });
+    expect(result?.cvText).toBe("Expérience détaillée");
+  });
+});
+
+describe("sanitizeAdaptationResult", () => {
+  it("limite la lettre et les questions d’entretien", () => {
+    const result = sanitizeAdaptationResult({
+      headline: "Chargé de projet",
+      coverLetter: "y".repeat(6000),
+      interviewQuestions: Array.from({ length: 20 }, (_, index) => `Question ${index}`),
+    });
+    expect(result?.headline).toBe("Chargé de projet");
+    expect(result?.coverLetter).toHaveLength(4500);
+    expect(result?.interviewQuestions).toHaveLength(10);
+  });
+
+  it("rejette une réponse sans contenu utile", () => {
+    expect(sanitizeAdaptationResult({})).toBeNull();
+    expect(sanitizeAdaptationResult("texte")).toBeNull();
+  });
+});
+
+describe("invites CV", () => {
+  it("interdit explicitement d’inventer des faits", () => {
+    const [system, user] = buildCvImportMessages({ text: "CV de test", hasPdf: false });
+    expect(system.role).toBe("system");
+    expect(system.content).toContain("N'invente aucune information");
+    expect(system.content).toContain('"certifications"');
+    expect(user.content).toContain("CV de test");
+  });
+
+  it("transmet le profil, le CV et l’offre pour l’adaptation", () => {
+    const [, user] = buildCvAdaptationMessages({
+      profile: { fullName: "Grâce", skills: "Excel" },
+      cvText: "Expérience vérifiée",
+      job: { title: "Chargé de projet", company: "Entreprise A", description: "Missions" },
+    });
+    const payload = JSON.parse(user.content) as Record<string, Record<string, string>>;
+    expect(payload.profil.fullName).toBe("Grâce");
+    expect(payload.cv).toBe("Expérience vérifiée");
+    expect(payload.offre.titre).toBe("Chargé de projet");
+    expect(payload.offre.description).toBe("Missions");
+  });
+});

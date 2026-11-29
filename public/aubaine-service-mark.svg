@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Aubaine Service">
+  <defs>
+    <linearGradient id="as-wave" x1="24" y1="212" x2="220" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#083a68"/>
+      <stop offset="0.55" stop-color="#117dbb"/>
+      <stop offset="1" stop-color="#5bd6f6"/>
+    </linearGradient>
+    <linearGradient id="as-gem" x1="146" y1="30" x2="250" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0a5d96"/>
+      <stop offset="0.6" stop-color="#34a9d8"/>
+      <stop offset="1" stop-color="#9ae6f8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Vague -->
+  <path d="M38 198c0-63 46-114 106-114 37 0 69 19 87 47" fill="none" stroke="url(#as-wave)" stroke-width="30" stroke-linecap="round"/>
+  <path d="M62 206c0-49 35-89 81-89 28 0 52 14 67 35" fill="none" stroke="#a8ebff" stroke-width="9" stroke-linecap="round" opacity=".88"/>
+  <path d="M91 212c0-32 23-58 53-58 17 0 33 8 43 22" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".72"/>
+  <g fill="#c9f3ff">
+    <circle cx="72" cy="150" r="4"/>
+    <circle cx="96" cy="118" r="3"/>
+    <circle cx="130" cy="96" r="3.5"/>
+    <circle cx="64" cy="182" r="2.6"/>
+  </g>
+
+  <!-- Polyèdre -->
+  <g transform="translate(146 44)" stroke="#083a68" stroke-linejoin="round">
+    <polygon points="44,0 95,20 109,73 78,118 27,118 -3,73 11,20" fill="url(#as-gem)" stroke-width="4"/>
+    <path d="M44 0 55 59 95 20 M55 59 109 73 M55 59 78 118 M55 59 27 118 M55 59 -3 73 M55 59 11 20 M44 0 11 20 M95 20 109 73 78 118 27 118 -3 73 11 20" fill="none" stroke-width="3"/>
+    <g fill="#083a68" stroke="none">
+      <circle cx="44" cy="0" r="4"/>
+      <circle cx="95" cy="20" r="4"/>
+      <circle cx="109" cy="73" r="4"/>
+      <circle cx="78" cy="118" r="4"/>
+      <circle cx="27" cy="118" r="4"/>
+      <circle cx="-3" cy="73" r="4"/>
+      <circle cx="11" cy="20" r="4"/>
+      <circle cx="55" cy="59" r="4.5"/>
+    </g>
+  </g>
+</svg>
