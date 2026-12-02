@@ -500,6 +500,31 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .cv-adapt-grid h4 { margin: 0 0 4px; color: #526778; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .cv-adapt-grid p { margin: 0; color: #40566a; font-size: 11px; line-height: 1.65; white-space: pre-wrap; }
 .cv-adapt-questions { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 18px; color: #40566a; font-size: 11px; line-height: 1.6; }
+
+/* Préparation complète : humanisation, entretien, tests d'embauche. */
+.prep-panel { margin-top: 16px; padding: 14px 16px; border: 1px dashed #cddae3; border-radius: 8px; background: #f8fbfc; }
+.prep-panel-head .panel-kicker { display: block; margin-bottom: 4px; }
+.prep-panel-head p { margin: 0 0 10px; color: #526778; font-size: 11px; line-height: 1.6; }
+.prep-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.prep-block { margin-top: 12px; }
+.prep-block h4 { margin: 0 0 4px; color: #526778; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.prep-block p { margin: 0; color: #40566a; font-size: 11px; line-height: 1.65; white-space: pre-wrap; }
+.prep-qa { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.prep-qa li { padding: 8px 10px; border: 1px solid #e8eef1; border-radius: 6px; background: #fff; }
+.prep-qa strong { display: block; margin-bottom: 3px; color: #21374a; font-size: 11px; }
+.prep-qa span { color: #40566a; font-size: 11px; line-height: 1.6; white-space: pre-wrap; }
+.prep-note { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0; color: #526778; font-size: 10px; line-height: 1.55; }
+.prep-note svg { flex: 0 0 auto; margin-top: 1px; }
+
+/* Import d'offres depuis l'extérieur : lien ou PDF. */
+.quick-import-row { display: flex; gap: 8px; align-items: stretch; }
+.quick-import-row input[type="url"] { flex: 1; min-width: 0; }
+.quick-import-row .button { flex: 0 0 auto; white-space: nowrap; }
+.quick-import-bar { margin: 12px 0; padding: 10px 12px; border: 1px dashed #cddae3; border-radius: 8px; background: #f8fbfc; }
+.quick-import-bar .panel-kicker { display: block; margin-bottom: 6px; }
+.quick-import-bar p { margin: 0; color: #526778; font-size: 11px; line-height: 1.6; }
+.quick-pdf-label { position: relative; overflow: hidden; cursor: pointer; }
+.quick-pdf-label input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .cv-adapt-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid #e8eef1; }
 .dossier-section { display: grid; gap: 12px; }
 .dossier-section .section-title-row { flex-wrap: wrap; margin-bottom: 0; }

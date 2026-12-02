@@ -23,6 +23,22 @@ import {
   type ChatMessage,
 } from "./gemini";
 import { parseReliefWebFeed, rankFeedJobs } from "./jobs";
+import {
+  buildOfferPdfMessages,
+  extractOfferFromHtml,
+  jinaUrl,
+  parseOfferExtraction,
+  parseReaderOutput,
+  safeHttpUrl,
+  type ImportedOffer,
+} from "./offer-import";
+import {
+  buildPreparationMessages,
+  normalizePreparationKind,
+  sanitizeHumanizedDocuments,
+  sanitizeHiringTestPreparation,
+  sanitizeInterviewPreparation,
+} from "./preparation";
 
 interface Env {
   AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
@@ -302,12 +318,14 @@ async function generateText(
 
 interface CvRequestBody {
   mode?: unknown;
+  kind?: unknown;
   text?: unknown;
   pdfBase64?: unknown;
   fileName?: unknown;
   profile?: unknown;
   cvText?: unknown;
   job?: unknown;
+  current?: unknown;
 }
 
 async function handleCv(request: Request, env: Env): Promise<Response> {
@@ -379,6 +397,41 @@ async function handleCv(request: Request, env: Env): Promise<Response> {
       return json({ error: "L’IA n’a pas pu adapter le CV. Réessayez dans un instant." }, 502);
     }
     return json({ ...result, provider: generated.provider, model: generated.model });
+  }
+
+  if (mode === "prepare") {
+    const kind = normalizePreparationKind(body.kind);
+    const profile = (body.profile && typeof body.profile === "object" ? body.profile : {}) as Partial<CvProfile>;
+    const job = (body.job && typeof body.job === "object" ? body.job : {}) as CvJobContext;
+    const cvText = sanitizeCvText(body.cvText);
+    const current = (body.current && typeof body.current === "object" ? body.current : {}) as {
+      summary?: unknown;
+      coverLetter?: unknown;
+    };
+    if (kind === "humanize") {
+      const summary = String(current.summary ?? "").trim().slice(0, 4000);
+      const coverLetter = String(current.coverLetter ?? "").trim().slice(0, 6000);
+      if (!summary && !coverLetter) {
+        return json({ error: "Générez d’abord une version adaptée du CV à humaniser." }, 422);
+      }
+    } else if (cvText.length < 20 && !profile.experience) {
+      return json({ error: "Importez votre CV ou complétez votre profil maître avant la préparation." }, 422);
+    }
+    const generated = await generateText(
+      env,
+      buildPreparationMessages({ kind, profile, cvText, job, current }),
+      { allowCloudflare: true, maxOutputTokens: 4096 },
+    );
+    const parsed = parseModelJson(generated.text);
+    const result = kind === "humanize"
+      ? sanitizeHumanizedDocuments(parsed)
+      : kind === "interview"
+        ? sanitizeInterviewPreparation(parsed)
+        : sanitizeHiringTestPreparation(parsed);
+    if (!result) {
+      return json({ error: "L’IA n’a pas pu générer cette préparation. Réessayez dans un instant." }, 502);
+    }
+    return json({ kind, ...result, provider: generated.provider, model: generated.model });
   }
 
   return json({ error: "Action inconnue." }, 400);
@@ -528,6 +581,112 @@ async function handleEvaluate(request: Request, env: Env): Promise<Response> {
   return json({ factors, disqualified, disqualifierReason, evaluatedAt: new Date().toISOString() });
 }
 
+const FETCH_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+/** Importe une offre depuis un lien : lecture directe, puis secours pour les pages rendues par JavaScript. */
+async function handleImportUrl(request: Request, env: Env): Promise<Response> {
+  const ip = request.headers.get("cf-connecting-ip") ?? "anon";
+  if (!rateLimit(`import:${ip}`)) {
+    return json({ error: "Limite d’import atteinte. Réessayez dans un instant." }, 429);
+  }
+  const raw = await request.text();
+  if (raw.length > 4000) return json({ error: "Requête invalide." }, 400);
+  let body: { url?: unknown };
+  try {
+    body = JSON.parse(raw) as { url?: unknown };
+  } catch {
+    return json({ error: "Requête invalide." }, 400);
+  }
+  const pageUrl = safeHttpUrl(body.url);
+  if (!pageUrl) return json({ error: "Lien invalide : collez une URL http(s) complète de l’offre." }, 400);
+
+  // 1. Lecture directe de la page (offres rendues côté serveur).
+  let offer: ImportedOffer | null = null;
+  try {
+    const response = await fetch(pageUrl, {
+      headers: { "user-agent": FETCH_USER_AGENT, accept: "text/html,application/xhtml+xml" },
+      signal: AbortSignal.timeout(9000),
+      redirect: "follow",
+    });
+    const type = response.headers.get("content-type") ?? "";
+    if (response.ok && (type.includes("html") || type.includes("xml") || !type)) {
+      const html = await response.text();
+      offer = extractOfferFromHtml(html, pageUrl);
+    }
+  } catch {
+    // Secours avec un service de lecture ci-dessous.
+  }
+
+  // 2. Secours : service qui exécute le JavaScript (pages type plateformes de recrutement).
+  if (!offer || offer.thin) {
+    try {
+      const reader = await fetch(jinaUrl(pageUrl), {
+        headers: { accept: "text/plain" },
+        signal: AbortSignal.timeout(22_000),
+      });
+      if (reader.ok) {
+        const parsed = parseReaderOutput(await reader.text(), pageUrl);
+        if (parsed.description.length > (offer?.description.length ?? 0)) offer = parsed;
+      }
+    } catch {
+      // On garde le contenu déjà extrait, s'il y en a un.
+    }
+  }
+
+  if (!offer) {
+    return json(
+      { error: "Impossible de lire cette page. Ouvrez l’offre, copiez son texte et collez-le dans la description." },
+      502,
+    );
+  }
+  if (offer.thin) {
+    return json({
+      ...offer,
+      warning:
+        "Le contenu de la page n’a pas pu être lu entièrement. Copiez le texte de l’offre et collez-le dans la description.",
+    });
+  }
+  return json(offer);
+}
+
+/** Extrait le texte d'une offre reçue en PDF grâce à l'IA (lecture du document joint). */
+async function handleExtractPdf(request: Request, env: Env): Promise<Response> {
+  const user = await verifyUser(request, env);
+  if (!user) return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
+  if (!rateLimit(user.id)) {
+    return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
+  }
+  const raw = await request.text();
+  if (raw.length > MAX_CV_BODY_BYTES) {
+    return json({ error: "Ce fichier est trop volumineux (6 Mo maximum)." }, 413);
+  }
+  let body: { pdfBase64?: unknown };
+  try {
+    body = JSON.parse(raw) as { pdfBase64?: unknown };
+  } catch {
+    return json({ error: "Requête invalide." }, 400);
+  }
+  const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64.trim() : "";
+  if (!pdfBase64.startsWith("JVBERi") || pdfBase64.length > 8_500_000) {
+    return json({ error: "Le fichier PDF est invalide ou trop volumineux (6 Mo maximum)." }, 422);
+  }
+  const messages: ChatMessage[] = buildOfferPdfMessages();
+  messages[1].attachment = { mimeType: "application/pdf", data: pdfBase64 };
+  const generated = await generateText(env, messages, { allowCloudflare: false, maxOutputTokens: 4096 });
+  if (!generated.text.trim()) {
+    return json(
+      { error: "Lecture du PDF indisponible pour l’instant. Copiez le texte de l’offre et collez-le dans la description." },
+      502,
+    );
+  }
+  const parsed = parseOfferExtraction(parseModelJson(generated.text));
+  if (!parsed) {
+    return json({ error: "Impossible de lire ce PDF. Copiez le texte de l’offre et collez-le dans la description." }, 422);
+  }
+  return json(parsed);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -574,6 +733,18 @@ export default {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
       if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
       return handleEvaluate(request, env);
+    }
+
+    if (url.pathname === "/api/offers/import-url") {
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+      if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+      return handleImportUrl(request, env);
+    }
+
+    if (url.pathname === "/api/offers/extract-pdf") {
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+      if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+      return handleExtractPdf(request, env);
     }
 
     return env.ASSETS.fetch(request);

@@ -41,6 +41,8 @@ import {
   type CvDocument,
   type MasterProfile,
   type MatchFactors,
+  type PreparationKind,
+  type PreparationKit,
   type SearchPreferences,
   type WorkspaceState,
 } from "./types";
@@ -65,7 +67,7 @@ import {
   filterApplicationsByDate,
   isFollowUpDue,
 } from "./lib/report";
-import { adaptCvWithAi, importCvWithAi, readCvFile } from "./lib/cv-import";
+import { adaptCvWithAi, extractOfferFromPdf, importCvWithAi, importOfferFromUrl, prepareWithAi, readCvFile, readOfferPdf, type ImportedOfferResult } from "./lib/cv-import";
 import {
   buildApplicationDossier,
   createApplicationDossierDocx,
@@ -2058,6 +2060,15 @@ function PreparationPage({
   const [atsBusy, setAtsBusy] = useState(false);
   const [atsMessage, setAtsMessage] = useState("");
   const [sendGuideOpen, setSendGuideOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickError, setQuickError] = useState("");
+  const [quick, setQuick] = useState({ company: "", role: "", location: "", url: "", jobDescription: "" });
+  const [quickImport, setQuickImport] = useState<"url" | "pdf" | null>(null);
+  const [quickNotice, setQuickNotice] = useState("");
+  const [prepKind, setPrepKind] = useState<PreparationKind | null>(null);
+  const [prepError, setPrepError] = useState("");
+  const [prepNotice, setPrepNotice] = useState("");
   useEffect(() => {
     const selected = eligible.find((item) => item.id === selectedId) ?? eligible[0] ?? null;
     setDraft(selected);
@@ -2067,6 +2078,8 @@ function PreparationPage({
     setPreview(null);
     setAdaptError("");
     setAdaptNotice("");
+    setPrepError("");
+    setPrepNotice("");
   }, [selectedId]);
   const savedAdaptation = draft
     ? cvAdaptations.find((item) => item.applicationId === draft.id) ?? null
@@ -2083,6 +2096,94 @@ function PreparationPage({
       setError(saveError instanceof Error ? saveError.message : "Le brouillon n’a pas pu être enregistré.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** Ajoute une offre à préparer depuis cet espace (sans envoi). */
+  const addOfferToPrepare = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!quick.role.trim() || !quick.company.trim()) {
+      setQuickError("Indiquez au moins l’entreprise et le poste visé.");
+      return;
+    }
+    setQuickBusy(true);
+    setQuickError("");
+    try {
+      const now = new Date().toISOString();
+      const record: ApplicationRecord = {
+        ...blankApplication(),
+        company: quick.company.trim(),
+        role: quick.role.trim(),
+        location: quick.location.trim(),
+        url: quick.url.trim(),
+        source: "Ajout manuel",
+        jobDescription: quick.jobDescription.trim(),
+        status: "discovered",
+        createdAt: now,
+        updatedAt: now,
+      };
+      await onSave(record);
+      setSelectedId(record.id);
+      setDraft(record);
+      setQuick({ company: "", role: "", location: "", url: "", jobDescription: "" });
+      setQuickOpen(false);
+    } catch (saveFailure) {
+      setQuickError(saveFailure instanceof Error ? saveFailure.message : "L’offre n’a pas pu être ajoutée.");
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+
+  /** Remplit le formulaire rapide à partir d'une offre importée (lien ou PDF). */
+  const applyImportedOffer = (offer: ImportedOfferResult) => {
+    setQuick((current) => ({
+      company: offer.company.trim() || current.company,
+      role: offer.title.trim() || current.role,
+      location: current.location,
+      url: offer.url.trim() || current.url,
+      jobDescription: offer.description.trim() || current.jobDescription,
+    }));
+    setQuickNotice(
+      offer.warning
+        ? "Offre partiellement lue : complétez la description si besoin."
+        : "Offre importée : vérifiez les champs puis cliquez sur « Ajouter à préparer ».",
+    );
+  };
+
+  /** Importe l'offre depuis un lien externe (ex. page de recrutement). */
+  const importOfferFromLink = async () => {
+    const url = quick.url.trim();
+    if (!url) {
+      setQuickError("Collez d’abord le lien de l’offre dans le champ « Lien de l’offre ».");
+      return;
+    }
+    setQuickImport("url");
+    setQuickError("");
+    setQuickNotice("");
+    try {
+      const offer = await importOfferFromUrl(url);
+      applyImportedOffer(offer);
+    } catch (importFailure) {
+      setQuickError(importFailure instanceof Error ? importFailure.message : "Lecture du lien impossible.");
+    } finally {
+      setQuickImport(null);
+    }
+  };
+
+  /** Importe l'offre depuis un fichier PDF (lecture IA du document). */
+  const importOfferFromPdfFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setQuickImport("pdf");
+    setQuickError("");
+    setQuickNotice("");
+    try {
+      const base64 = await readOfferPdf(file);
+      const offer = await extractOfferFromPdf(base64);
+      applyImportedOffer({ ...offer, url: offer.url || quick.url });
+    } catch (importFailure) {
+      setQuickError(importFailure instanceof Error ? importFailure.message : "Lecture du PDF impossible.");
+    } finally {
+      setQuickImport(null);
     }
   };
 
@@ -2138,6 +2239,7 @@ function PreparationPage({
         education: result.education,
         coverLetter: result.coverLetter,
         interviewQuestions: result.interviewQuestions,
+        preparation: savedAdaptation?.preparation,
         createdAt: savedAdaptation?.createdAt ?? now,
         updatedAt: now,
       });
@@ -2148,6 +2250,92 @@ function PreparationPage({
       setAdaptError(adaptFailure instanceof Error ? adaptFailure.message : "L’adaptation du CV a échoué.");
     } finally {
       setAdapting(false);
+    }
+  };
+
+  /**
+   * Préparation complète : humanisation des documents préparés, préparation
+   * à l'entretien ou préparation aux tests d'embauche. Aucun envoi.
+   */
+  const runPreparation = async (kind: PreparationKind) => {
+    if (!draft || !shown) return;
+    if (kind === "humanize" && !shown.summary.trim() && !shown.coverLetter.trim()) {
+      setPrepError("Générez d’abord une version adaptée du CV : c’est elle qui sera humanisée.");
+      return;
+    }
+    if (kind !== "humanize" && draft.jobDescription.trim().length < 40 && draft.notes.trim().length < 40) {
+      setPrepError("Ajoutez la description de l’offre dans le dossier : elle sert de base à la préparation.");
+      return;
+    }
+    setPrepKind(kind);
+    setPrepError("");
+    setPrepNotice("");
+    try {
+      const result = await prepareWithAi({
+        kind,
+        profile: {
+          fullName: profile.fullName,
+          email: profile.email,
+          phone: profile.phone,
+          city: profile.city,
+          country: profile.country,
+          headline: profile.headline,
+          summary: profile.summary,
+          experience: profile.experience,
+          education: profile.education,
+          certifications: profile.certifications,
+          otherQualifications: profile.otherQualifications,
+          skills: profile.skills,
+          languages: profile.languages,
+          achievements: profile.achievements,
+        },
+        cvText: primaryCv?.sourceText ?? "",
+        job: {
+          title: draft.role,
+          company: draft.company,
+          location: draft.location,
+          url: draft.url,
+          description: draft.jobDescription,
+          notes: draft.notes,
+        },
+        current: kind === "humanize"
+          ? { summary: shown.summary, coverLetter: shown.coverLetter }
+          : undefined,
+      });
+      const now = new Date().toISOString();
+      const preparation: PreparationKit = { ...shown.preparation, updatedAt: now };
+      if (result.kind === "humanize") {
+        preparation.humanized = { summary: result.summary, coverLetter: result.coverLetter };
+      } else if (result.kind === "interview") {
+        preparation.interview = { pitch: result.pitch, qa: result.qa, questionsToAsk: result.questionsToAsk };
+      } else {
+        preparation.hiringTest = { tests: result.tests, tips: result.tips };
+      }
+      const updated: CvAdaptation = { ...shown, preparation, updatedAt: now };
+      setPreview(updated);
+      if (savedAdaptation) {
+        try {
+          const saved = await onSaveAdaptation(updated);
+          setPreview(saved);
+          setPrepNotice(
+            kind === "humanize"
+              ? "Documents humanisés et enregistrés. Relisez-les : aucun fait n’a été modifié."
+              : kind === "interview"
+                ? "Préparation à l’entretien enregistrée. Entraînez-vous avec le pitch et les questions."
+                : "Préparation aux tests d’embauche enregistrée. Entraînez-vous avec les exemples fournis.",
+          );
+          return;
+        } catch {
+          // Non enregistré : le kit reste en aperçu, l’utilisateur peut sauvegarder.
+        }
+      }
+      setPrepNotice(
+        "Préparation générée (aperçu). Cliquez sur « Enregistrer cette version » pour la conserver. Aucune candidature n’a été envoyée.",
+      );
+    } catch (prepFailure) {
+      setPrepError(prepFailure instanceof Error ? prepFailure.message : "La préparation a échoué. Réessayez.");
+    } finally {
+      setPrepKind(null);
     }
   };
 
@@ -2204,6 +2392,7 @@ function PreparationPage({
           education: result.education,
           coverLetter: result.coverLetter,
           interviewQuestions: result.interviewQuestions,
+          preparation: existing?.preparation,
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         });
@@ -2332,7 +2521,11 @@ function PreparationPage({
 
   return (
     <>
-      <PageHeading title="Préparation" description="Adaptez votre CV et votre lettre à chaque offre, puis relisez et exportez avant de postuler vous-même." />
+      <PageHeading
+        title="Préparation"
+        description="Adaptez votre CV et votre lettre à chaque offre, puis relisez et exportez avant de postuler vous-même."
+        action={<button className="button button-primary" type="button" onClick={() => { setQuickOpen((open) => !open); setQuickError(""); }}><Plus size={17} /> Ajouter une offre</button>}
+      />
       <div className="send-guide-callout">
         <div>
           <strong>Où se trouve le bouton « Envoyer » ?</strong>
@@ -2343,6 +2536,74 @@ function PreparationPage({
           <a className="button button-outline" href="/guide-aubaine-job.html#remplir" target="_blank" rel="noopener noreferrer">Voir les étapes</a>
         </div>
       </div>
+      {(quickOpen || !draft) && (
+        <form className="draft-editor quick-add-offer" onSubmit={(event) => void addOfferToPrepare(event)} aria-label="Ajouter une offre à préparer">
+          <div className="form-section-heading">
+            <div>
+              <h2>{draft ? "Ajouter une autre offre à préparer" : "Ajouter une offre à préparer"}</h2>
+              <p>Collez l’annonce : elle servira de base à l’adaptation du CV et de la lettre. Aucune candidature n’est envoyée depuis cet espace.</p>
+            </div>
+            <BriefcaseBusiness size={19} />
+          </div>
+          <div className="form-grid">
+            <Field label="Entreprise" required>
+              <input value={quick.company} onChange={(event) => setQuick({ ...quick, company: event.target.value })} placeholder="Ex. ONG, PAM, entreprise locale…" />
+            </Field>
+            <Field label="Poste visé" required>
+              <input value={quick.role} onChange={(event) => setQuick({ ...quick, role: event.target.value })} placeholder="Ex. Responsable logistique" />
+            </Field>
+            <Field label="Lieu">
+              <input value={quick.location} onChange={(event) => setQuick({ ...quick, location: event.target.value })} placeholder="Ex. Bukavu, RD Congo" />
+            </Field>
+            <Field label="Lien de l’offre">
+              <div className="quick-import-row">
+                <input type="url" value={quick.url} onChange={(event) => setQuick({ ...quick, url: event.target.value })} placeholder="https://…" />
+                <button
+                  className="button button-outline"
+                  type="button"
+                  disabled={quickImport !== null}
+                  onClick={() => void importOfferFromLink()}
+                >
+                  <ArrowDownToLine size={14} />
+                  {quickImport === "url" ? "Lecture…" : "Importer ce lien"}
+                </button>
+              </div>
+            </Field>
+          </div>
+          <div className="quick-import-bar">
+            <span className="panel-kicker">IMPORT DEPUIS L’EXTÉRIEUR</span>
+            <div className="quick-import-row">
+              <label className="button button-outline quick-pdf-label">
+                <FileText size={14} />
+                {quickImport === "pdf" ? "Lecture du PDF…" : "Importer un PDF de l’offre"}
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  disabled={quickImport !== null}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    void importOfferFromPdfFile(file);
+                  }}
+                />
+              </label>
+              <p>Collez le lien de l’annonce ou joignez son PDF : l’IA en extrait le titre, l’entreprise et le texte de l’offre. Aucune candidature n’est envoyée.</p>
+            </div>
+          </div>
+          <Field label="Description de l’offre (base de l’adaptation)">
+            <textarea rows={6} value={quick.jobDescription} onChange={(event) => setQuick({ ...quick, jobDescription: event.target.value })} placeholder="Collez ici l’annonce : missions, compétences attendues, profil recherché." />
+          </Field>
+          {quickNotice && <p className="cv-notice" role="status">{quickNotice}</p>}
+          {quickError && <div className="inline-error" role="alert">{quickError}</div>}
+          <div className="draft-footer">
+            <p><ShieldCheck size={16} /> Offre enregistrée dans vos dossiers, prête à être préparée. Rien n’est envoyé.</p>
+            <div className="draft-footer-actions">
+              {draft && <button className="button button-outline" type="button" onClick={() => { setQuickOpen(false); setQuickError(""); }}>Annuler</button>}
+              <button className="button button-primary" disabled={quickBusy}>{quickBusy ? "Ajout en cours…" : "Ajouter à préparer"}</button>
+            </div>
+          </div>
+        </form>
+      )}
       {draft ? (
         <>
           <div className="preparation-layout">
@@ -2414,11 +2675,15 @@ function PreparationPage({
             <p className="batch-prepare-note">Sans CV importé, la préparation utilise uniquement votre profil maître vérifié. Aucune candidature n’est envoyée.</p>
             {adaptError && <div className="inline-error" role="alert">{adaptError}</div>}
             {adaptNotice && <p className="cv-notice" role="status">{adaptNotice}</p>}
+            {prepError && <div className="inline-error" role="alert">{prepError}</div>}
+            {prepNotice && <p className="cv-notice" role="status">{prepNotice}</p>}
             {shown ? (
               <AdaptationCard
                 adaptation={shown}
                 saved={savedAdaptation?.id === shown.id}
                 busy={adapting}
+                prepKind={prepKind}
+                onPrepare={(kind) => void runPreparation(kind)}
                 onSave={(item) => void persistAdaptation(item)}
                 onUseLetter={useLetter}
                 onExport={(item) => void exportWord(item)}
@@ -2436,7 +2701,7 @@ function PreparationPage({
           />
         </>
       ) : (
-        <EmptyState title="Aucun dossier à préparer" description="Ajoutez une annonce réelle pour créer un brouillon personnalisé." action={<span className="planned-inline"><Sparkles size={16} /> Importez votre CV dans « Mes CVs » pour l’adaptation automatique.</span>} />
+        <p className="batch-prepare-note"><Sparkles size={16} /> Une fois l’offre ajoutée, importez votre CV dans « Mes CVs » pour activer l’adaptation automatique.</p>
       )}
       {sendGuideOpen && (
         <div className="modal-backdrop" role="presentation" onClick={() => setSendGuideOpen(false)}>
@@ -2567,6 +2832,8 @@ function AdaptationCard({
   adaptation,
   saved,
   busy,
+  prepKind,
+  onPrepare,
   onSave,
   onUseLetter,
   onExport,
@@ -2576,12 +2843,16 @@ function AdaptationCard({
   adaptation: CvAdaptation;
   saved: boolean;
   busy: boolean;
+  prepKind: PreparationKind | null;
+  onPrepare: (kind: PreparationKind) => void;
   onSave: (adaptation: CvAdaptation) => void;
   onUseLetter: (adaptation: CvAdaptation) => void;
   onExport: (adaptation: CvAdaptation) => void;
   onExportAts: (adaptation: CvAdaptation) => void;
   onDelete: (adaptation: CvAdaptation) => void;
 }) {
+  const kit = adaptation.preparation;
+  const prepBusy = prepKind !== null;
   return (
     <article className="cv-adapt-card">
       <div className="cv-adapt-head">
@@ -2606,21 +2877,111 @@ function AdaptationCard({
           </ul>
         </details>
       )}
+
+      {/* Préparation complète : humanisation, entretien, tests d'embauche. */}
+      <div className="prep-panel">
+        <div className="prep-panel-head">
+          <span className="panel-kicker">PRÉPARATION COMPLÈTE</span>
+          <p>Humanisez les documents préparés, entraînez-vous à l’entretien et aux tests d’embauche. Rien n’est envoyé.</p>
+        </div>
+        <div className="prep-actions">
+          <button className="button button-outline" type="button" disabled={busy || prepBusy} onClick={() => onPrepare("humanize")}>
+            <Sparkles size={14} /> {prepKind === "humanize" ? "Humanisation en cours…" : kit?.humanized ? "Re-humaniser les documents" : "Humaniser les documents"}
+          </button>
+          <button className="button button-outline" type="button" disabled={busy || prepBusy} onClick={() => onPrepare("interview")}>
+            <UserRound size={14} /> {prepKind === "interview" ? "Préparation en cours…" : kit?.interview ? "Re-préparer l’entretien" : "Préparer l’entretien"}
+          </button>
+          <button className="button button-outline" type="button" disabled={busy || prepBusy} onClick={() => onPrepare("hiring_test")}>
+            <ClipboardList size={14} /> {prepKind === "hiring_test" ? "Préparation en cours…" : kit?.hiringTest ? "Re-préparer les tests" : "Préparer les tests d’embauche"}
+          </button>
+        </div>
+
+        {kit?.humanized && (
+          <details className="cv-adapt-details" open>
+            <summary>Documents humanisés</summary>
+            <div className="cv-adapt-grid">
+              <div><h4>Profil reformulé (version naturelle)</h4><p>{kit.humanized.summary || adaptation.summary || "—"}</p></div>
+              <div><h4>Lettre de motivation (version naturelle)</h4><p>{kit.humanized.coverLetter || adaptation.coverLetter || "—"}</p></div>
+            </div>
+            <p className="prep-note"><ShieldCheck size={14} /> Aucun fait n’a été modifié : seule la manière de parler a changé. Relisez avant envoi.</p>
+          </details>
+        )}
+
+        {kit?.interview && (
+          <details className="cv-adapt-details" open={Boolean(kit.interview.pitch)}>
+            <summary>Préparation à l’entretien</summary>
+            {kit.interview.pitch && (
+              <div className="prep-block">
+                <h4>Votre pitch (30 à 45 secondes)</h4>
+                <pre>{kit.interview.pitch}</pre>
+              </div>
+            )}
+            {kit.interview.qa.length > 0 && (
+              <div className="prep-block">
+                <h4>Questions probables et réponses</h4>
+                <ul className="prep-qa">
+                  {kit.interview.qa.map((item, index) => (
+                    <li key={`${index}-${item.question.slice(0, 24)}`}>
+                      <strong>{item.question}</strong>
+                      <span>{item.answer}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {kit.interview.questionsToAsk.length > 0 && (
+              <div className="prep-block">
+                <h4>Questions à poser au recruteur</h4>
+                <ul className="cv-adapt-questions">
+                  {kit.interview.questionsToAsk.map((item, index) => <li key={`${index}-${item.slice(0, 24)}`}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+          </details>
+        )}
+
+        {kit?.hiringTest && (
+          <details className="cv-adapt-details" open={Boolean(kit.hiringTest.tests.length)}>
+            <summary>Préparation aux tests d’embauche</summary>
+            {kit.hiringTest.tests.map((test, index) => (
+              <div className="prep-block" key={`${index}-${test.name.slice(0, 24)}`}>
+                <h4>{test.name}</h4>
+                <p>{test.description}</p>
+                {test.examples.length > 0 && (
+                  <ul className="cv-adapt-questions">
+                    {test.examples.map((example, exampleIndex) => <li key={`${exampleIndex}-${example.slice(0, 24)}`}>{example}</li>)}
+                  </ul>
+                )}
+              </div>
+            ))}
+            {kit.hiringTest.tips.length > 0 && (
+              <div className="prep-block">
+                <h4>Conseils de préparation</h4>
+                <ul className="cv-adapt-questions">
+                  {kit.hiringTest.tips.map((tip, index) => <li key={`${index}-${tip.slice(0, 24)}`}>{tip}</li>)}
+                </ul>
+              </div>
+            )}
+            <p className="prep-note"><ShieldCheck size={14} /> Ces exercices sont des exemples générés à partir de l’offre : vérifiez le format exact sur le site de l’employeur.</p>
+          </details>
+        )}
+      </div>
+
       <div className="cv-adapt-actions">
-        <button className="button button-primary" type="button" disabled={busy} onClick={() => onSave(adaptation)}>
+        <button className="button button-primary" type="button" disabled={busy || prepBusy} onClick={() => onSave(adaptation)}>
           <Check size={14} /> {saved ? "Mettre à jour" : "Enregistrer cette version"}
         </button>
-        <button className="button button-outline" type="button" disabled={busy} onClick={() => onUseLetter(adaptation)}>
+        <button className="button button-outline" type="button" disabled={busy || prepBusy} onClick={() => onUseLetter(adaptation)}>
           Utiliser la lettre dans le brouillon
         </button>
-        <button className="button button-outline" type="button" disabled={busy} onClick={() => onExport(adaptation)}>
+        <button className="button button-outline" type="button" disabled={busy || prepBusy} onClick={() => onExport(adaptation)}>
           <ArrowDownToLine size={14} /> Exporter en Word
         </button>
-        <button className="button button-outline" type="button" disabled={busy} onClick={() => onExportAts(adaptation)}>
+        <button className="button button-outline" type="button" disabled={busy || prepBusy} onClick={() => onExportAts(adaptation)}>
           <ArrowDownToLine size={14} /> Exporter ATS (CV + lettre)
         </button>
         {saved && (
-          <button className="button button-outline cv-delete" type="button" disabled={busy} onClick={() => onDelete(adaptation)}>
+          <button className="button button-outline cv-delete" type="button" disabled={busy || prepBusy} onClick={() => onDelete(adaptation)}>
             <Trash2 size={14} /> Supprimer
           </button>
         )}

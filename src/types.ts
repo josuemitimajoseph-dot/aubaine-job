@@ -109,7 +109,45 @@ export interface CvAdaptation {
   education: string;
   coverLetter: string;
   interviewQuestions: string[];
+  /** Kit de préparation complète : humanisation, entretien, tests d'embauche. */
+  preparation?: PreparationKit;
   createdAt: string;
+  updatedAt: string;
+}
+
+export type PreparationKind = "humanize" | "interview" | "hiring_test";
+
+export interface HumanizedDocuments {
+  summary: string;
+  coverLetter: string;
+}
+
+export interface InterviewQa {
+  question: string;
+  answer: string;
+}
+
+export interface InterviewPreparation {
+  pitch: string;
+  qa: InterviewQa[];
+  questionsToAsk: string[];
+}
+
+export interface HiringTest {
+  name: string;
+  description: string;
+  examples: string[];
+}
+
+export interface HiringTestPreparation {
+  tests: HiringTest[];
+  tips: string[];
+}
+
+export interface PreparationKit {
+  humanized?: HumanizedDocuments;
+  interview?: InterviewPreparation;
+  hiringTest?: HiringTestPreparation;
   updatedAt: string;
 }
 

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEMO_APPLICATIONS } from "./demo-data";
+import { joinInterviewColumn, splitInterviewColumn } from "./preparation";
 import {
   DEFAULT_PREFERENCES,
   EMPTY_PROFILE,
@@ -162,7 +163,7 @@ function cvDocumentFromRow(row: Record<string, unknown>): CvDocument {
 }
 
 function cvAdaptationFromRow(row: Record<string, unknown>): CvAdaptation {
-  const rawQuestions = row.interview_questions;
+  const { questions, preparation } = splitInterviewColumn(row.interview_questions);
   return {
     id: String(row.id),
     applicationId: String(row.application_id ?? ""),
@@ -172,9 +173,8 @@ function cvAdaptationFromRow(row: Record<string, unknown>): CvAdaptation {
     experience: String(row.experience ?? ""),
     education: String(row.education ?? ""),
     coverLetter: String(row.cover_letter ?? ""),
-    interviewQuestions: Array.isArray(rawQuestions)
-      ? rawQuestions.filter((item): item is string => typeof item === "string").slice(0, 12)
-      : [],
+    interviewQuestions: questions,
+    preparation,
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
@@ -354,7 +354,7 @@ export async function saveRemoteCvAdaptation(
       experience: adaptation.experience,
       education: adaptation.education,
       cover_letter: adaptation.coverLetter,
-      interview_questions: adaptation.interviewQuestions,
+      interview_questions: joinInterviewColumn(adaptation.interviewQuestions, adaptation.preparation),
     }, { onConflict: "user_id,application_id" })
     .select("*")
     .single();

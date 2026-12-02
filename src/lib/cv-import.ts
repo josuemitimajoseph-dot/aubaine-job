@@ -139,24 +139,61 @@ export async function readCvFile(file: File): Promise<CvFilePayload> {
   throw new Error("Format non pris en charge. Importez un PDF, un DOCX ou un TXT.");
 }
 
+/** Lit un fichier PDF d'offre et renvoie son contenu en base64 (6 Mo max). */
+export async function readOfferPdf(file: File): Promise<string> {
+  const name = (file.name || "").toLowerCase();
+  if (!name.endsWith(".pdf") && file.type !== "application/pdf") {
+    throw new Error("Seul un fichier PDF est pris en charge pour l’offre.");
+  }
+  if (file.size > MAX_PDF_BYTES) throw new Error("Le PDF dépasse 6 Mo. Utilisez un fichier plus léger.");
+  const base64 = toBase64(await file.arrayBuffer());
+  if (!base64.startsWith("JVBERi")) throw new Error("Ce fichier n’est pas un PDF lisible.");
+  return base64;
+}
+
 async function callCvApi<T>(body: Record<string, unknown>): Promise<T> {
-  if (!supabase) throw new Error("L’analyse IA nécessite un compte connecté à Supabase.");
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error("Votre session a expiré. Reconnectez-vous pour utiliser l’IA.");
-  const response = await fetch("/api/ai/cv", {
+  return callJobApi<T>("/api/ai/cv", body, true);
+}
+
+/** Appel générique à l'API du Worker ; `auth` ajoute le jeton Supabase. */
+async function callJobApi<T>(path: string, body: Record<string, unknown>, auth: boolean): Promise<T> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (auth) {
+    if (!supabase) throw new Error("L’analyse IA nécessite un compte connecté à Supabase.");
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error("Votre session a expiré. Reconnectez-vous pour utiliser l’IA.");
+    headers.authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(path, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-    },
+    headers,
     body: JSON.stringify(body),
   });
-  const payload = await response.json().catch(() => null) as (T & { error?: string }) | null;
+  const payload = await response.json().catch(() => null) as (T & { error?: string; warning?: string }) | null;
   if (!response.ok || !payload) {
     throw new Error(payload?.error ?? `Le service IA a répondu ${response.status}. Réessayez.`);
   }
   return payload;
+}
+
+export interface ImportedOfferResult {
+  url: string;
+  title: string;
+  company: string;
+  description: string;
+  thin?: boolean;
+  warning?: string;
+}
+
+/** Lit une offre depuis un lien externe (lecture directe puis secours JS). */
+export function importOfferFromUrl(url: string): Promise<ImportedOfferResult> {
+  return callJobApi<ImportedOfferResult>("/api/offers/import-url", { url }, false);
+}
+
+/** Extrait le texte d'une offre PDF grâce à l'IA. */
+export function extractOfferFromPdf(pdfBase64: string): Promise<ImportedOfferResult> {
+  return callJobApi<ImportedOfferResult>("/api/offers/extract-pdf", { pdfBase64 }, true);
 }
 
 export function importCvWithAi(file: CvFilePayload): Promise<CvImportApiResult> {
@@ -180,4 +217,27 @@ export function adaptCvWithAi(input: {
   };
 }): Promise<CvAdaptationApiResult> {
   return callCvApi<CvAdaptationApiResult>({ mode: "adapt", ...input });
+}
+
+export type PreparationApiResult =
+  | { kind: "humanize"; summary: string; coverLetter: string; provider?: string; model?: string }
+  | { kind: "interview"; pitch: string; qa: { question: string; answer: string }[]; questionsToAsk: string[]; provider?: string; model?: string }
+  | { kind: "hiring_test"; tests: { name: string; description: string; examples: string[] }[]; tips: string[]; provider?: string; model?: string };
+
+/** Humanise les documents préparés, prépare l'entretien ou les tests d'embauche. */
+export function prepareWithAi(input: {
+  kind: "humanize" | "interview" | "hiring_test";
+  profile: Record<string, string>;
+  cvText: string;
+  job: {
+    title: string;
+    company: string;
+    location: string;
+    url: string;
+    description: string;
+    notes: string;
+  };
+  current?: { summary: string; coverLetter: string };
+}): Promise<PreparationApiResult> {
+  return callCvApi<PreparationApiResult>({ mode: "prepare", ...input });
 }
