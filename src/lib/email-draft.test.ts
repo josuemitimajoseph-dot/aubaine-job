@@ -23,7 +23,7 @@ const application = {
 } as ApplicationRecord;
 
 describe("brouillons d’e-mails", () => {
-  it("génère un .eml avec pièce jointe et ignore les adresses manquantes", async () => {
+  it("génère un .eml par dossier et laisse le destinataire vide s’il est inconnu", async () => {
     const result = await createEmailDraftZip(
       [
         { application, cv, adaptation: null },
@@ -31,14 +31,15 @@ describe("brouillons d’e-mails", () => {
       ],
       profile,
     );
-    expect(result.count).toBe(1);
-    expect(result.skipped).toBe(1);
+    expect(result.count).toBe(2);
+    expect(result.skipped).toBe(0);
     const zip = await JSZip.loadAsync(await result.blob.arrayBuffer());
-    const files = Object.keys(zip.files);
-    expect(files.some((name) => name.endsWith(".eml"))).toBe(true);
-    const eml = await zip.file(files.find((name) => name.endsWith(".eml"))!)!.async("string");
-    expect(eml).toContain("To: rh@example.com");
-    expect(eml).toContain("Content-Disposition: attachment");
-    expect(eml).toContain("dossier-");
+    const files = Object.keys(zip.files).filter((name) => name.endsWith(".eml"));
+    expect(files).toHaveLength(2);
+    const drafts = await Promise.all(files.map((name) => zip.file(name)!.async("string")));
+    expect(drafts.some((eml) => eml.includes("To: rh@example.com"))).toBe(true);
+    expect(drafts.some((eml) => !eml.includes("To:"))).toBe(true);
+    expect(drafts[0]).toContain("Content-Disposition: attachment");
+    expect(drafts[0]).toContain("dossier-");
   });
 });

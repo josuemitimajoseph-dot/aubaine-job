@@ -1,0 +1,28 @@
+{
+  "name": "AUBAINE JOB — Emploi, carrière et talents",
+  "short_name": "AUBAINE JOB",
+  "description": "Recherche d'emploi structurée, boussole de carrière, CV, préparation et marketplace de talents vérifiés.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f3f6f8",
+  "theme_color": "#12263a",
+  "categories": ["business", "productivity", "education"],
+  "icons": [
+    {
+      "src": "/aubaine-service-mark.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aubaine-service-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

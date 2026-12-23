@@ -23,11 +23,18 @@ export interface DiscoveryResult {
   searchedAt: string;
 }
 
+const DRC_CITIES = new Set([
+  "kinshasa", "lubumbashi", "goma", "bukavu", "bunia", "butembo", "kolwezi", "mbuji-mayi",
+  "kananga", "kisangani", "matadi", "uvira", "beni", "kikwit", "tshikapa", "boma", "kindu",
+  "isiro", "gemena", "kalemie", "mbandaka", "kiwanja", "rutshuru", "walikale", "shabunda",
+]);
+
 /** Vérifie qu'une offre correspond au lieu demandé, sans inventer de localisation absente de l'annonce. */
 export function isJobInRegion(job: DiscoveredJob, locations: string): boolean {
+  const normalized = locations.toLocaleLowerCase("fr");
   const terms = [...new Set([
     ...locations.toLocaleLowerCase("fr").split(/[,;\n]/).map((value) => value.trim()).filter((value) => value.length >= 3),
-    ...(/congo|rdc/i.test(locations) ? ["congo", "rdc"] : []),
+    ...(/congo|rdc/i.test(locations) || [...DRC_CITIES].some((city) => normalized.includes(city)) ? ["congo", "rdc"] : []),
   ])];
   const haystack = `${job.location} ${job.title}`.toLocaleLowerCase("fr");
   return terms.some((term) => haystack.includes(term.replace(/[à-ÿ]/g, (char) => char.normalize("NFD")[0])));

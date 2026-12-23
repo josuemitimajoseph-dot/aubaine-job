@@ -24,7 +24,10 @@ export async function createEmailDraftZip(
   let skipped = 0;
   for (const { application, cv, adaptation } of entries) {
     const address = application.recruiterContact.trim();
-    if (!EMAIL_PATTERN.test(address)) {
+    // Une adresse absente reste exploitable : le brouillon s'ouvre avec un
+    // destinataire vide, à compléter par le candidat. Seule une adresse
+    // manifestement invalide est écartée.
+    if (address && !EMAIL_PATTERN.test(address)) {
       skipped += 1;
       continue;
     }
@@ -47,7 +50,7 @@ export async function createEmailDraftZip(
     const attachmentName = `dossier-${safeName(`${dossier.company}-${dossier.role}`)}.docx`;
     const boundary = `aubaine-${crypto.randomUUID()}`;
     const eml = [
-      `To: ${address}`,
+      ...(address ? [`To: ${address}`] : []),
       `Subject: ${subject}`,
       "MIME-Version: 1.0",
       `Content-Type: multipart/mixed; boundary="${boundary}"`,
@@ -68,12 +71,15 @@ export async function createEmailDraftZip(
       `--${boundary}--`,
       "",
     ].join("\r\n");
-    zip.file(`${safeName(`${application.company}-${application.role}`)}.eml`, eml);
+    const baseName = safeName(`${application.company}-${application.role}`);
+    let fileName = `${baseName}.eml`;
+    for (let suffix = 2; zip.file(fileName); suffix += 1) fileName = `${baseName}-${suffix}.eml`;
+    zip.file(fileName, eml);
     count += 1;
   }
   zip.file("LISEZ-MOI.txt",
     "Brouillons d’e-mail (.eml) avec le dossier Word en pièce jointe.\n" +
-    "Ouvrez chaque fichier dans votre messagerie, relisez-le, puis cliquez sur Envoyer vous-même.\n" +
+    "Ouvrez chaque fichier dans votre messagerie, complétez le destinataire si l’adresse du recruteur n’était pas connue, relisez-le, puis cliquez sur Envoyer vous-même.\n" +
     "AUBAINE JOB n’envoie aucun e-mail automatiquement.\n");
   const stamp = new Date().toISOString().slice(0, 10);
   return { blob: await zip.generateAsync({ type: "blob" }), fileName: `aubaine-job-e-mails-candidature-${stamp}.zip`, count, skipped };

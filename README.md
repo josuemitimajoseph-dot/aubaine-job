@@ -16,6 +16,7 @@ AUBAINE JOB est un espace personnel pour organiser les offres, maintenir un prof
 - Critères de recherche modifiables et raccourcis publics vers LinkedIn Jobs, Indeed RDC, Google Jobs, [Emploi.cd](https://www.emploi.cd/), [Optioncarriere RDC](https://www.optioncarriere.cd/), [MediaCongo](https://www.mediacongo.net/emplois.html), [Tala-Com](https://www.tala-com.com/offres-demploi) et 15 portails des Nations Unies (PAM, OMS, UNICEF, PNUD, [UNV](https://app.unv.org/), etc.), avec recherches de candidatures spontanées et de contacts RH.
 - Groupe de dix sites pour l’emploi humanitaire et le développement : ReliefWeb, Humanitaire Jobs, NGO Jobs Africa, Impactpool, UNjobs (indépendant de l’ONU), Devex, PollsAfrica, Coordination SUD, JobnetAfrica et AfriCareers.
 - Recherche automatique d’offres à la demande depuis le flux public ReliefWeb, classement selon le profil maître et enregistrement d’une offre en une fiche de candidature.
+- **Veille locale AUBAINE** : import d’un export JSON produit par AUBAINE VEILLE EMPLOI (`Recherche → Veille locale AUBAINE`). Les offres sont enregistrées comme « à vérifier », sans coordonnées transmises et sans envoi automatique.
 - Pilotage automatique quotidien (réglage local au navigateur) qui ajoute jusqu’à 3 offres pertinentes au suivi, sans jamais envoyer de candidature.
 - Grille transparente de compatibilité sur 100 points, avec critères éliminatoires non compensables et badge « Recommandée » selon le seuil défini dans les critères de recherche.
 - Brouillons modifiables de lettres de motivation et de messages recruteur.

@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   buildOfferPdfMessages,
+  buildOfferTextMessages,
   extractEmbeddedContent,
   extractOfferFromHtml,
   htmlToText,
   looksLikeShell,
   parseOfferExtraction,
+  parseOfferTextExtraction,
   parseReaderOutput,
   safeHttpUrl,
+  translateProxyUrl,
 } from "./offer-import";
 
 describe("looksLikeShell", () => {
@@ -111,6 +114,64 @@ describe("extractOfferFromHtml", () => {
     expect(offer.thin).toBe(true);
     expect(offer.company).toBe("Exemple");
   });
+
+  it("lit un bloc JSON-LD JobPosting (titre, entreprise, lieu, description)", () => {
+    const html = `<html><head><script type="application/ld+json">${JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "JobPosting",
+      title: " Assistant informatique ",
+      hiringOrganization: { "@type": "Organization", name: "ONG Exemple" },
+      jobLocation: { "@type": "Place", address: { addressLocality: "Bukavu", addressCountry: "CD" } },
+      description: "<p>Support des utilisateurs et administration du réseau.</p>",
+    })}</script></head><body><p>${"Contexte de l'offre. ".repeat(30)}</p></body></html>`;
+    const offer = extractOfferFromHtml(html, "https://exemple.cd/jobs/2");
+    expect(offer.title).toBe("Assistant informatique");
+    expect(offer.company).toBe("ONG Exemple");
+    expect(offer.location).toContain("Bukavu");
+    expect(offer.description).toContain("Support des utilisateurs");
+  });
+
+  it("déduit l'entreprise d'une page Emploi.cd sans métadonnées", () => {
+    const html = `<html><head><title>Annonce</title></head><body><main><h1>Business Development Lead</h1><p>Postuler</p><p>Entreprise</p><p>AFRICAWORK</p><p>${"Description détaillée du poste et des missions. ".repeat(20)}</p></main></body></html>`;
+    const offer = extractOfferFromHtml(html, "https://www.emploi.cd/offre-emploi-rdc-republique-democratique-congo/lead-1");
+    expect(offer.company).toBe("AFRICAWORK");
+  });
+
+  it("lit le vrai employeur et le pays d'une annonce Humanitaires Jobs", () => {
+    const html = `<html><head>
+      <meta property="og:site_name" content="Humanitaires Jobs" />
+      <meta name="description" content="Offre d&#39;emploi International Rescue Committee : Senior Grant Manager – Ebola Response (emploi) en RD Congo" />
+      </head><body><main><h1>Senior Grant Manager – Ebola Response</h1>
+      <div class="meta"><span><strong><a class="job-org" href="/fr/organisations/irc/">International Rescue Committee</a></strong></span><span>RD Congo</span><span data-posted="2026-11-16">Publiée il y a 26 j</span></div>
+      <p>${"Coordination des subventions et suivi des partenaires. ".repeat(20)}</p></main></body></html>`;
+    const offer = extractOfferFromHtml(html, "https://humanitairejobs.org/fr/offre/rw-1-senior-grant-manager/");
+    expect(offer.company).toBe("International Rescue Committee");
+    expect(offer.location).toBe("RD Congo");
+  });
+
+  it("ignore les employeurs des offres liées au profit de la meta description", () => {
+    const html = `<html><head>
+      <meta property="og:site_name" content="Humanitaires Jobs" />
+      <meta name="description" content="Offre d&#39;emploi International Rescue Committee : Senior Grant Manager – Ebola Response (emploi) en RD Congo" />
+      </head><body><main><h1>Senior Grant Manager – Ebola Response</h1>
+      <p>${"Coordination des subventions et suivi des partenaires. ".repeat(20)}</p></main>
+      <aside><a class="job-org" href="/fr/organisations/msf/">Médecins Sans Frontières</a></aside></body></html>`;
+    const offer = extractOfferFromHtml(html, "https://humanitairejobs.org/fr/offre/rw-1-senior-grant-manager/");
+    expect(offer.company).toBe("International Rescue Committee");
+  });
+});
+
+describe("translateProxyUrl", () => {
+  it("construit un miroir lisible depuis les serveurs de traduction", () => {
+    const proxy = translateProxyUrl("https://www.emploi.cd/offre-emploi-rdc-republique-democratique-congo/lead-1?a=1");
+    expect(proxy).toContain("www-emploi-cd.translate.goog");
+    expect(proxy).toContain("_x_tr_sl=fr");
+    expect(proxy).toContain("a=1");
+  });
+
+  it("refuse les schémas non http", () => {
+    expect(translateProxyUrl("file:///etc/passwd")).toBeNull();
+  });
 });
 
 describe("parseReaderOutput", () => {
@@ -122,6 +183,33 @@ describe("parseReaderOutput", () => {
     expect(offer.title).toBe("SSA - Data Analyst - NOA (Kinshasa)");
     expect(offer.description).toContain("Fournir des analyses");
     expect(offer.company).toBe("Who");
+  });
+
+  it("ignore la navigation Markdown d’une annonce Emploi.cd et lit l’entreprise", () => {
+    const markdown = [
+      "Title: Offre d'emploi RDC - République Démocratique du Congo : Chargé de projet",
+      "Markdown Content:",
+      "[![Image 1: Emploi.cd](https://img/logo.svg)](https://www.emploi.cd/)",
+      "*   [Afrique du Sud](https://www.zajob.com/)",
+      "*   [RD Congo](https://www.emploi.cd/)",
+      "# Chargé de projet - Bukavu",
+      "[Postuler](https://www.emploi.cd/#form)",
+      "Publiée le 13.12.2026",
+      "## Résumé du poste",
+      "*   Développement",
+      "*   Bukavu",
+      "## Entreprise",
+      "*   ### [ONG Exemple](https://www.emploi.cd/recruteur/1)",
+      "## Description",
+      "Coordination des projets de développement à Bukavu. ".repeat(12),
+    ].join("\n");
+    const offer = parseReaderOutput(markdown, "https://www.emploi.cd/offre-emploi-rdc-republique-democratique-congo/charge-projet-1");
+    expect(offer.title).toBe("Chargé de projet - Bukavu");
+    expect(offer.company).toBe("ONG Exemple");
+    expect(offer.location).toContain("Développement");
+    expect(offer.description).toContain("Coordination des projets");
+    expect(offer.description).not.toContain("Afrique du Sud");
+    expect(offer.description).not.toContain("![Image");
   });
 });
 
@@ -145,5 +233,38 @@ describe("buildOfferPdfMessages", () => {
     expect(messages[0].role).toBe("system");
     expect(messages[1].role).toBe("user");
     expect(messages[0].content).toContain("JSON");
+  });
+});
+
+describe("structuration d’une annonce collée en texte", () => {
+  it("prépare un message système et l’annonce sans inventer de donnée", () => {
+    const messages = buildOfferTextMessages("Assistant administratif à Goma. Missions : saisie et suivi.");
+    expect(messages).toHaveLength(2);
+    expect(messages[0].role).toBe("system");
+    expect(messages[0].content).toContain("N'invente");
+    expect(messages[1].content).toContain("Assistant administratif à Goma");
+  });
+
+  it("nettoie les champs laissés vides plutôt que de les fabriquer", () => {
+    const parsed = parseOfferTextExtraction({
+      title: "  Assistant administratif  ",
+      company: "ONG Exemple",
+      location: "Goma",
+      url: "https://exemple.cd/offre/1",
+      description: "Saisie de données et suivi des dossiers.",
+      contractType: "CDD",
+      workMode: "Présentiel",
+      salary: "",
+      source: "Site officiel",
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.title).toBe("Assistant administratif");
+    expect(parsed?.location).toBe("Goma");
+    expect(parsed?.salary).toBe("");
+  });
+
+  it("refuse une réponse sans aucune information exploitable", () => {
+    expect(parseOfferTextExtraction({})).toBeNull();
+    expect(parseOfferTextExtraction("texte")).toBeNull();
   });
 });

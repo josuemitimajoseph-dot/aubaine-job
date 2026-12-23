@@ -22,14 +22,26 @@ import {
   isDailyQuotaExceeded,
   type ChatMessage,
 } from "./gemini";
-import { parseReliefWebFeed, rankFeedJobs } from "./jobs";
+import {
+  drcRequested,
+  keywords,
+  parseEmploiCdFeed,
+  parseEmploiCdSearchPage,
+  parseHumanitaireJobsPage,
+  parseReliefWebFeed,
+  rankFeedJobs,
+  type FeedJob,
+} from "./jobs";
 import {
   buildOfferPdfMessages,
+  buildOfferTextMessages,
   extractOfferFromHtml,
   jinaUrl,
   parseOfferExtraction,
+  parseOfferTextExtraction,
   parseReaderOutput,
   safeHttpUrl,
+  translateProxyUrl,
   type ImportedOffer,
 } from "./offer-import";
 import {
@@ -457,36 +469,63 @@ async function handleJobDiscovery(request: Request, env: Env): Promise<Response>
   if (profile.length < 10) return json({ error: "Complétez votre profil maître ou importez votre CV avant la recherche." }, 422);
   const recencyDays = body.recencyDays === 30 ? 30 : 7;
   const locationTerms = locations.split(/[,;\n]/).map((value) => value.trim()).filter(Boolean);
+  const countryRequested = drcRequested(locations);
   const terms = [...new Set([
-    title,
+    title.split(/[,;]/)[0]?.trim() ?? "",
     locationTerms[0] ?? "",
-    /congo|rdc|kinshasa/i.test(locations) ? "RDC" : "",
-    /congo|rdc|kinshasa/i.test(locations) ? "Democratic Republic of the Congo" : "",
+    countryRequested ? "RDC" : "",
+    countryRequested ? "Democratic Republic of the Congo" : "",
   ].filter(Boolean))].slice(0, 4);
-  const feedUrls = [...new Set([
-    ...terms.map((term) => `https://reliefweb.int/jobs/rss.xml?search=${encodeURIComponent(term)}`),
-    "https://reliefweb.int/jobs/rss.xml",
-  ])];
   const today = new Date().toISOString().slice(0, 10);
   const cutoff = new Date(Date.now() - recencyDays * 86_400_000).toISOString().slice(0, 10);
-  const requests = feedUrls.map((url) => ({ url, parse: (xml: string) => parseReliefWebFeed(xml, today) }));
-  const responses = await Promise.allSettled(requests.map(async ({ url, parse }) => {
-    const response = await fetch(url, { headers: { accept: "application/rss+xml" }, signal: AbortSignal.timeout(8000) });
-    if (!response.ok || !response.headers.get("content-type")?.includes("xml")) throw new Error("Flux indisponible");
-    if (Number(response.headers.get("content-length") ?? 0) > 450_000) throw new Error("Flux trop volumineux");
+  const sources: Array<{ url: string; kind: "xml" | "html"; parse: (content: string) => FeedJob[] }> = [
+    ...terms.map((term) => ({
+      url: `https://reliefweb.int/jobs/rss.xml?search=${encodeURIComponent(term)}`,
+      kind: "xml" as const,
+      parse: (content: string) => parseReliefWebFeed(content, today),
+    })),
+    { url: "https://reliefweb.int/jobs/rss.xml", kind: "xml", parse: (content) => parseReliefWebFeed(content, today) },
+    { url: "https://www.emploi.cd/rss.xml", kind: "xml", parse: (content) => parseEmploiCdFeed(content, today) },
+    { url: "https://humanitairejobs.org/fr/pays/rd-congo/", kind: "html", parse: parseHumanitaireJobsPage },
+  ];
+  const keyword = keywords(title.split(/[,;]/)[0] ?? "")[0] ?? "";
+  if (keyword.length >= 3) {
+    sources.push({
+      url: `https://www.emploi.cd/recherche-jobs-congo-rdc?keywords=${encodeURIComponent(keyword)}`,
+      kind: "html",
+      parse: parseEmploiCdSearchPage,
+    });
+  }
+  const requests = [...new Map(sources.map((source) => [source.url, source])).values()];
+  const responses = await Promise.allSettled(requests.map(async ({ url, kind, parse }) => {
+    const response = await fetch(url, {
+      headers: {
+        accept: kind === "xml" ? "application/rss+xml, application/xml;q=0.9, */*;q=0.8" : "text/html, application/xhtml+xml",
+        "user-agent": FETCH_USER_AGENT,
+        "accept-language": "fr-FR,fr;q=0.9,en;q=0.8",
+      },
+      signal: AbortSignal.timeout(9000),
+      redirect: "follow",
+    });
+    if (!response.ok) throw new Error("Source indisponible");
+    if (Number(response.headers.get("content-length") ?? 0) > 1_400_000) throw new Error("Source trop volumineuse");
     const content = await response.text();
-    if (content.length > 450_000) throw new Error("Flux trop volumineux");
+    if (content.length > 1_400_000) throw new Error("Source trop volumineuse");
     return parse(content);
   }));
-  const available = responses.filter((result): result is PromiseFulfilledResult<ReturnType<typeof parseReliefWebFeed>> => result.status === "fulfilled");
-  if (!available.length) return json({ error: "Les flux d’offres ne répondent pas. Essayez les liens directs ci-dessous." }, 502);
+  const available = responses.filter((result): result is PromiseFulfilledResult<FeedJob[]> => result.status === "fulfilled");
+  if (!available.length) return json({ error: "Les sources d’offres ne répondent pas. Essayez les liens directs ci-dessous." }, 502);
   const jobs = [...new Map(available.flatMap((result) => result.value)
-    .filter((job) => !job.publishedAt || job.publishedAt >= cutoff)
-    .map((job) => [job.url, job])).values()];
+    .filter((job) => job.activeListing || !job.publishedAt || job.publishedAt >= cutoff)
+    .map((job) => [job.url.replace(/\/$/, ""), job])).values()];
   const sourcesUsed = [...new Set(jobs.map((job) => job.source))];
   const rankedAll = rankFeedJobs(jobs, profile, `${title} ${sectors} ${locations}`, locations);
-  const relevant = rankedAll.filter((job) => job.relevance > 0);
-  const ranked = (relevant.length >= 5 ? relevant : rankedAll).slice(0, 24);  let method = "mots-clés vérifiables";
+  const withProfileMatch = rankedAll.filter((job) => job.keywordHits > 0);
+  const relevant = withProfileMatch.length >= 4
+    ? withProfileMatch
+    : rankedAll.filter((job) => job.keywordHits > 0 || job.locationMatch);
+  const ranked = (relevant.length ? relevant : rankedAll).slice(0, 24);
+  let method = "mots-clés vérifiables";
   if (ranked.length > 1) {
     try {
       const candidates = ranked.slice(0, 18).map((job, index) => ({
@@ -513,7 +552,7 @@ async function handleJobDiscovery(request: Request, env: Env): Promise<Response>
   }
   return json({
     jobs: ranked,
-    source: sourcesUsed.length ? `${sourcesUsed.join(", ")} · flux RSS publics` : "Flux RSS publics",
+    source: sourcesUsed.length ? `${sourcesUsed.join(", ")} · sources publiques` : "Sources publiques",
     method,
     feedsAvailable: available.length,
     feedsRequested: requests.length,
@@ -618,7 +657,27 @@ async function handleImportUrl(request: Request, env: Env): Promise<Response> {
     // Secours avec un service de lecture ci-dessous.
   }
 
-  // 2. Secours : service qui exécute le JavaScript (pages type plateformes de recrutement).
+  // 2. Secours : miroir de traduction (lit la page depuis ses propres serveurs).
+  if (!offer || offer.thin) {
+    const proxy = translateProxyUrl(pageUrl);
+    if (proxy) {
+      try {
+        const response = await fetch(proxy, {
+          headers: { "user-agent": FETCH_USER_AGENT, accept: "text/html,application/xhtml+xml", "accept-language": "fr-FR,fr;q=0.9" },
+          signal: AbortSignal.timeout(16_000),
+          redirect: "follow",
+        });
+        if (response.ok) {
+          const parsed = extractOfferFromHtml(await response.text(), pageUrl);
+          if (parsed.description.length > (offer?.description.length ?? 0)) offer = parsed;
+        }
+      } catch {
+        // On essaie le service de lecture ci-dessous.
+      }
+    }
+  }
+
+  // 3. Secours : service qui exécute le JavaScript (pages type plateformes de recrutement).
   if (!offer || offer.thin) {
     try {
       const reader = await fetch(jinaUrl(pageUrl), {
@@ -635,10 +694,11 @@ async function handleImportUrl(request: Request, env: Env): Promise<Response> {
   }
 
   if (!offer) {
-    return json(
-      { error: "Impossible de lire cette page. Ouvrez l’offre, copiez son texte et collez-le dans la description." },
-      502,
-    );
+    const host = (() => { try { return new URL(pageUrl).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+    const message = /emploi\.cd$/i.test(host)
+      ? "Emploi.cd bloque la lecture automatique depuis notre service. Ouvrez l’annonce dans votre navigateur, copiez son texte et collez-le dans la description."
+      : "Impossible de lire cette page. Ouvrez l’offre, copiez son texte et collez-le dans la description.";
+    return json({ error: message }, 502);
   }
   if (offer.thin) {
     return json({
@@ -685,6 +745,37 @@ async function handleExtractPdf(request: Request, env: Env): Promise<Response> {
     return json({ error: "Impossible de lire ce PDF. Copiez le texte de l’offre et collez-le dans la description." }, 422);
   }
   return json(parsed);
+}
+
+async function handleParseOfferText(request: Request, env: Env): Promise<Response> {
+  const user = await verifyUser(request, env);
+  if (!user) return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
+  if (!rateLimit(user.id)) {
+    return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
+  }
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) {
+    return json({ error: "Cette annonce est trop longue (60 000 caractères maximum)." }, 413);
+  }
+  let body: { text?: unknown };
+  try {
+    body = JSON.parse(raw) as { text?: unknown };
+  } catch {
+    return json({ error: "Requête invalide." }, 400);
+  }
+  const text = sanitizeCvText(body.text);
+  if (text.length < 40) {
+    return json({ error: "Collez au moins 40 caractères de l’annonce pour la structurer." }, 422);
+  }
+  const generated = await generateText(env, buildOfferTextMessages(text), {
+    allowCloudflare: true,
+    maxOutputTokens: 2048,
+  });
+  const parsed = parseOfferTextExtraction(parseModelJson(generated.text));
+  if (!parsed) {
+    return json({ error: "L’IA n’a pas pu structurer cette annonce. Vérifiez le texte ou réessayez." }, 502);
+  }
+  return json({ ...parsed, provider: generated.provider, model: generated.model });
 }
 
 export default {
@@ -745,6 +836,12 @@ export default {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
       if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
       return handleExtractPdf(request, env);
+    }
+
+    if (url.pathname === "/api/offers/parse-text") {
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+      if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+      return handleParseOfferText(request, env);
     }
 
     return env.ASSETS.fetch(request);

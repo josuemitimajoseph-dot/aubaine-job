@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
   ArrowDownToLine,
   ArrowRight,
   BriefcaseBusiness,
+  Building2,
   CalendarDays,
   Check,
   ChevronDown,
   CircleHelp,
   ClipboardList,
+  Compass,
   FileText,
   Files,
   Filter,
@@ -67,7 +69,7 @@ import {
   filterApplicationsByDate,
   isFollowUpDue,
 } from "./lib/report";
-import { adaptCvWithAi, extractOfferFromPdf, importCvWithAi, importOfferFromUrl, prepareWithAi, readCvFile, readOfferPdf, type ImportedOfferResult } from "./lib/cv-import";
+import { adaptCvWithAi, extractOfferFromPdf, importCvWithAi, importOfferFromUrl, parseOfferFromText, prepareWithAi, readCvFile, readOfferPdf, type ImportedOfferResult, type OfferTextResult } from "./lib/cv-import";
 import {
   buildApplicationDossier,
   createApplicationDossierDocx,
@@ -79,7 +81,9 @@ import { getRecommendation, RECOMMENDATION_LABELS, type Recommendation } from ".
 import { HUMANITARIAN_JOB_PORTALS, isManualSearchDisabled, PUBLIC_JOB_PORTALS, UN_JOB_PORTALS } from "./lib/search-links";
 import { discoverJobs, discoveredJobToApplication, isJobInRegion, type DiscoveryResult, type DiscoveredJob } from "./lib/job-discovery";
 import { acquireAutoPilotLock, isAutoPilotDue, loadAutoPilot, pickAutoJobs, releaseAutoPilotLock, saveAutoPilot, type AutoPilotSettings } from "./lib/auto-pilot";
+import { parseVeilleExport, veilleOfferToApplication } from "./lib/veille-import";
 import { translateAuthError } from "./lib/auth-errors";
+import { offerDeadlineIso, offerExpiryInfo, writeDeadlineToNotes } from "./lib/offer-expiry";
 import { createAtsPack, createAtsZip } from "./lib/ats-export";
 import { evaluateApplication, profileEvaluationText } from "./lib/auto-evaluate";
 import { createEmailDraftZip } from "./lib/email-draft";
@@ -97,6 +101,8 @@ import {
   uploadBackupToSupabase,
 } from "./lib/drive-backup";
 import { initialAuthHash, supabase } from "./lib/supabase";
+import { CareerCompassPage } from "./pages/CareerCompass";
+import { TalentHubPage } from "./pages/TalentHub";
 
 const navigation: { id: AppSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Vue d’ensemble", icon: LayoutDashboard },
@@ -107,6 +113,11 @@ const navigation: { id: AppSection; label: string; icon: typeof LayoutDashboard 
   { id: "preparation", label: "Préparation", icon: FileText },
   { id: "reports", label: "Rapports", icon: CalendarDays },
   { id: "settings", label: "Paramètres", icon: Settings2 },
+];
+
+const talentNavigation: { id: AppSection; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "compass", label: "Boussole carrière", icon: Compass },
+  { id: "talent", label: "Aubaine Talent", icon: Building2 },
 ];
 
 const blankApplication = (): ApplicationRecord => ({
@@ -491,7 +502,8 @@ function App() {
     return <div className="loading-screen" role="status">Préparation de votre espace…</div>;
   }
 
-  const activeSection = navigation.find((item) => item.id === section)?.label ?? "Vue d’ensemble";
+  const activeSection =
+    [...navigation, ...talentNavigation].find((item) => item.id === section)?.label ?? "Vue d’ensemble";
   const sectionContent: Record<AppSection, ReactNode> = {
     overview: (
       <Overview
@@ -542,6 +554,16 @@ function App() {
       />
     ),
     reports: <ReportsPage applications={workspace.applications} />,
+    compass: (
+      <CareerCompassPage
+        profile={workspace.profile}
+        preferences={workspace.preferences}
+        applicationCount={workspace.applications.length}
+        onSavePreferences={handleSavePreferences}
+        onNavigate={setSection}
+      />
+    ),
+    talent: <TalentHubPage onNavigate={setSection} />,
     settings: <SettingsPage
       isLocalMode={isLocalMode}
       workspace={workspace}
@@ -589,6 +611,24 @@ function App() {
               {id === "applications" && (
                 <span className="nav-count">{workspace.applications.length}</span>
               )}
+            </button>
+          ))}
+        </nav>
+        <div className="workspace-label" style={{ marginTop: 24 }}>AUBAINE TALENT</div>
+        <nav className="main-nav" aria-label="Espace talents">
+          {talentNavigation.map(({ id, label, icon: Icon }) => (
+            <button
+              className={`nav-link ${section === id ? "nav-link-active" : ""}`}
+              key={id}
+              onClick={() => {
+                setSection(id);
+                setIsMobileNavOpen(false);
+              }}
+              aria-current={section === id ? "page" : undefined}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+              {id === "compass" && <span className="nav-new">NEW</span>}
             </button>
           ))}
         </nav>
@@ -764,6 +804,7 @@ function AuthScreen({ error: initialError = "" }: { error?: string }) {
 
   return (
     <div className="auth-page">
+      <div className="auth-shell">
       <form className="auth-panel" onSubmit={(event) => void submit(event)}>
         <a className="auth-brand" href="/" aria-label="Aubaine Service — Tech Solution Pro">
           <img
@@ -853,6 +894,18 @@ function AuthScreen({ error: initialError = "" }: { error?: string }) {
           <a href="tel:+243851306600">+243 851 306 600</a>
         </p>
       </form>
+      <aside className="auth-story">
+        <span className="auth-story-badge"><Sparkles size={13} /> AUBAINE TALENT</span>
+        <h2>Votre carrière ne se joue pas au hasard.</h2>
+        <p>Un espace professionnel qui relie votre profil, vos candidatures et les décisions qui font réellement avancer votre parcours.</p>
+        <ul>
+          <li><Compass size={18} /><div><strong>Boussole de carrière</strong><span>Score de préparation, compétences, salaire et plan 90 jours.</span></div></li>
+          <li><Building2 size={18} /><div><strong>Aubaine Talent</strong><span>SIRH, présences, paie et marketplace de talents vérifiés.</span></div></li>
+          <li><ShieldCheck size={18} /><div><strong>Vous gardez le contrôle</strong><span>Aucune candidature envoyée sans votre accord explicite.</span></div></li>
+        </ul>
+        <div className="auth-story-foot">AUBAINE JOB · RDC & Afrique</div>
+      </aside>
+      </div>
     </div>
   );
 }
@@ -1029,6 +1082,36 @@ function Overview({
         <StatBlock label="Entretiens" value={interviews.length} detail="À préparer ou à venir" icon={<CalendarDays size={17} />} />
       </section>
 
+      <section className="talent-strip" aria-label="Nouveautés AUBAINE TALENT">
+        <button className="talent-tile talent-tile-compass" onClick={() => onNavigate("compass")}>
+          <span className="talent-tile-icon"><Compass size={19} /></span>
+          <div>
+            <span className="talent-tile-kicker">Nouveau · innovation</span>
+            <h3>Boussole de carrière</h3>
+            <p>Score de préparation, compétences à renforcer, salaire et plan 90 jours.</p>
+          </div>
+          <ArrowRight size={17} />
+        </button>
+        <button className="talent-tile" onClick={() => onNavigate("talent")}>
+          <span className="talent-tile-icon"><Building2 size={19} /></span>
+          <div>
+            <span className="talent-tile-kicker">Aubaine Talent</span>
+            <h3>SIRH & marketplace talents</h3>
+            <p>Présences, paie, recrutement vérifié et tarifs pour les organisations.</p>
+          </div>
+          <ArrowRight size={17} />
+        </button>
+      </section>
+
+      <section className="job-pricing-banner" aria-label="Tarifs AUBAINE JOB">
+        <div>
+          <span className="job-pricing-kicker">TARIFS RDC · COMMUNAUTÉ</span>
+          <strong>Gratuit pour les talents. Dès 4,90 $ pour les recruteurs.</strong>
+          <p>JOB reste 100 % gratuit : profil, CV, candidatures et Boussole. Les organisations paient en CDF ou en USD, et les associations locales accèdent au tarif communauté.</p>
+        </div>
+        <button className="button button-outline" type="button" onClick={() => onNavigate("talent")}>Voir les tarifs <ArrowRight size={15} /></button>
+      </section>
+
       <div className="overview-lower">
         <section className="content-section recent-section">
           <div className="section-title-row">
@@ -1093,20 +1176,33 @@ function ApplicationsPage({
   const [evalMessage, setEvalMessage] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailMessage, setEmailMessage] = useState("");
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanupMessage, setCleanupMessage] = useState("");
   const recommendationFor = (item: ApplicationRecord) => getRecommendation(item, scoreThreshold);
   const today = new Date().toLocaleDateString("sv-SE");
   const hasFilters = Boolean(query) || statusFilter !== "all" || recommendationFilter !== "all";
+  const expired = useMemo(() => applications.filter((item) => offerExpiryInfo(item).expired), [applications]);
+  const deadlineLabel = (item: ApplicationRecord) => {
+    const { deadline } = offerExpiryInfo(item);
+    return deadline === null ? "—" : new Date(deadline).toLocaleDateString("fr-FR");
+  };
   const filtered = useMemo(() => applications.filter((item) => {
     const q = query.trim().toLocaleLowerCase("fr");
     const matchesQuery = !q || `${item.company} ${item.role} ${item.location}`.toLocaleLowerCase("fr").includes(q);
-    const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+    const matchesStatus = statusFilter === "expired"
+      ? offerExpiryInfo(item).expired
+      : statusFilter === "all" || item.status === statusFilter;
     const matchesRecommendation = recommendationFilter === "all" || getRecommendation(item, scoreThreshold) === recommendationFilter;
     return matchesQuery && matchesStatus && matchesRecommendation;
   }), [applications, query, statusFilter, recommendationFilter, scoreThreshold]);
 
   const prepareAllEmails = async () => {
     const primaryCv = cvDocuments.find((item) => item.isPrimary) ?? cvDocuments[0] ?? null;
-    const entries = applications.slice(0, 24).map((application) => ({
+    const statusRank = (status: ApplicationRecord["status"]) =>
+      status === "prepared" ? 0 : status === "analyzed" ? 1 : status === "discovered" ? 2 : 3;
+    const ordered = [...applications].sort((a, b) => statusRank(a.status) - statusRank(b.status) || b.updatedAt.localeCompare(a.updatedAt));
+    const entries = ordered.slice(0, 40).map((application) => ({
       application,
       cv: primaryCv,
       adaptation: cvAdaptations.find((item) => item.applicationId === application.id) ?? null,
@@ -1116,7 +1212,7 @@ function ApplicationsPage({
     try {
       const { blob, fileName, count, skipped } = await createEmailDraftZip(entries, profile);
       downloadBlob(blob, fileName);
-      setEmailMessage(`${count} brouillon${count === 1 ? "" : "s"} d’e-mail créé${count === 1 ? "" : "s"}${skipped ? ` · ${skipped} ignoré${skipped === 1 ? "" : "s"} (adresse manquante ou dossier incomplet)` : ""}. Aucun e-mail n’a été envoyé.`);
+      setEmailMessage(`${count} brouillon${count === 1 ? "" : "s"} d’e-mail créé${count === 1 ? "" : "s"}${skipped ? ` · ${skipped} ignoré${skipped === 1 ? "" : "s"} (dossier incomplet ou adresse invalide)` : ""}. Aucun e-mail n’a été envoyé : ouvrez chaque brouillon, vérifiez le destinataire et envoyez vous-même.`);
     } catch (error) {
       setEmailMessage(error instanceof Error ? error.message : "Génération impossible.");
     } finally {
@@ -1198,15 +1294,52 @@ function ApplicationsPage({
     }
   };
 
+  const cleanExpired = async () => {
+    setCleaning(true);
+    setCleanupMessage("");
+    let removed = 0;
+    const failures: string[] = [];
+    for (const item of expired) {
+      try {
+        await onDelete(item.id);
+        removed += 1;
+      } catch {
+        failures.push(`${item.role} — ${item.company}`);
+      }
+    }
+    setCleaning(false);
+    setCleanupOpen(false);
+    setCleanupMessage(
+      `${removed} offre${removed === 1 ? "" : "s"} expirée${removed === 1 ? "" : "s"} supprimée${removed === 1 ? "" : "s"}.` +
+      (failures.length ? ` ${failures.length} dossier(s) n’ont pas pu être supprimés : ${failures.join(", ")}.` : " Le suivi est à jour."),
+    );
+  };
+
   return (
     <>
       <PageHeading
         title="Candidatures"
-        description={`${applications.length} dossier${applications.length === 1 ? "" : "s"} · Chaque étape reste modifiable.`}
+        description={`${applications.length} dossier${applications.length === 1 ? "" : "s"}${expired.length ? ` · ${expired.length} offre${expired.length === 1 ? "" : "s"} expirée${expired.length === 1 ? "" : "s"} à nettoyer` : ""} · Chaque étape reste modifiable.`}
         action={<div className="page-heading-actions"><button className="button button-outline" type="button" disabled={evaluating} onClick={() => void evaluateAll()}>{evaluating ? "Évaluation en cours…" : "Évaluer toutes les offres"}</button><button className="button button-outline" type="button" disabled={emailBusy} onClick={() => void prepareAllEmails()}>{emailBusy ? "Génération…" : "Préparer tous les e-mails (ZIP)"}</button><button className="button button-primary" onClick={openNew}><Plus size={17} /> Ajouter une offre</button></div>}
       />
       {evalMessage && <p className="cv-notice" role="status">{evalMessage}</p>}
       {emailMessage && <p className="cv-notice" role="status">{emailMessage}</p>}
+      {cleanupMessage && <p className="cv-notice" role="status">{cleanupMessage}</p>}
+      {expired.length > 0 && (
+        <section className="expired-cleanup" aria-label="Offres expirées à nettoyer">
+          <div className="expired-cleanup-copy">
+            <span className="expired-cleanup-icon"><CalendarDays size={19} /></span>
+            <div>
+              <strong>{expired.length} offre{expired.length === 1 ? "" : "s"} expirée{expired.length === 1 ? "" : "s"}</strong>
+              <span>La date limite est dépassée. Supprimez-les pour garder un suivi fiable — aucune suppression n’est faite sans votre confirmation.</span>
+            </div>
+          </div>
+          <div className="expired-cleanup-actions">
+            <button className="button button-outline" type="button" onClick={() => setStatusFilter(statusFilter === "expired" ? "all" : "expired")}>{statusFilter === "expired" ? "Voir tous les dossiers" : "Voir les expirées"}</button>
+            <button className="button button-primary" type="button" onClick={() => { setCleanupMessage(""); setCleanupOpen(true); }}><Trash2 size={15} /> Supprimer les expirées</button>
+          </div>
+        </section>
+      )}
       <section className="toolbar" aria-label="Filtres des candidatures">
         <label className="search-field">
           <Search size={17} />
@@ -1218,6 +1351,7 @@ function ApplicationsPage({
           <span className="sr-only">Filtrer par statut</span>
           <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
             <option value="all">Tous les statuts</option>
+            <option value="expired">Offres expirées ({expired.length})</option>
             {Object.entries(STATUS_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
           </select>
           <ChevronDown size={15} />
@@ -1240,8 +1374,10 @@ function ApplicationsPage({
         <section className="application-table-wrap" aria-label="Liste des candidatures">
           <table className="application-table">
             <thead><tr><th>Poste et entreprise</th><th>Localisation</th><th>Compatibilité</th><th>Statut</th><th>Prochaine étape</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{filtered.map((item) => (
-              <tr key={item.id}>
+            <tbody>{filtered.map((item) => {
+              const itemExpired = offerExpiryInfo(item).expired;
+              return (
+              <tr key={item.id} className={itemExpired ? "application-row-expired" : undefined}>
                 <td>
                   <button className="job-link" onClick={() => { setEditing(item); setError(""); setEditorOpen(true); }}>
                     <strong>{item.role}</strong><span>{item.company}{item.isDemo && <em className="example-tag">Exemple</em>}</span>
@@ -1254,18 +1390,25 @@ function ApplicationsPage({
                     <RecommendationBadge recommendation={recommendationFor(item)} />
                   </div>
                 </td>
-                <td><StatusBadge status={item.status} /></td>
-                <td className="date-cell">{item.followUpAt ? `${isFollowUpDue(item, today) ? "Relance à faire" : "Relance"} · ${formatDate(item.followUpAt)}` : item.appliedAt ? `Envoi déclaré · ${formatDate(item.appliedAt)}` : "À définir"}</td>
+                <td>
+                  <div className="status-stack">
+                    <StatusBadge status={item.status} />
+                    {itemExpired && <span className="expired-tag">Expirée</span>}
+                  </div>
+                </td>
+                <td className="date-cell">{itemExpired ? `Date limite dépassée · ${deadlineLabel(item)}` : item.followUpAt ? `${isFollowUpDue(item, today) ? "Relance à faire" : "Relance"} · ${formatDate(item.followUpAt)}` : item.appliedAt ? `Envoi déclaré · ${formatDate(item.appliedAt)}` : "À définir"}</td>
                 <td><div className="row-actions">
-                  <button className="icon-button small-icon-button send-action" aria-label={`Envoyer ${item.role} chez ${item.company}`} title="Envoyer avec l’extension" onClick={() => setSendTarget(item)}><Send size={16} /></button>
+                  <button className="icon-button small-icon-button send-action" aria-label={`Envoyer ${item.role} chez ${item.company}`} title={itemExpired ? "Offre expirée : envoi désactivé" : "Envoyer avec l’extension"} disabled={itemExpired} onClick={() => setSendTarget(item)}><Send size={16} /></button>
                   <button className="icon-button small-icon-button" aria-label={`Modifier ${item.role} chez ${item.company}`} onClick={() => { setEditing(item); setError(""); setEditorOpen(true); }}><Settings2 size={16} /></button>
                   <button className="icon-button small-icon-button delete-action" aria-label={`Supprimer ${item.role} chez ${item.company}`} onClick={() => void remove(item)}><X size={16} /></button>
                 </div></td>
               </tr>
-            ))}</tbody>
+            );})}</tbody>
           </table>
-          <div className="application-cards">{filtered.map((item) => (
-            <article className="application-card" key={item.id}>
+          <div className="application-cards">{filtered.map((item) => {
+            const itemExpired = offerExpiryInfo(item).expired;
+            return (
+            <article className={`application-card ${itemExpired ? "application-card-expired" : ""}`} key={item.id}>
               <div className="application-card-top">
                 <StatusBadge status={item.status} />
                 <div className="card-score-stack">
@@ -1273,15 +1416,16 @@ function ApplicationsPage({
                   <RecommendationBadge recommendation={recommendationFor(item)} />
                 </div>
               </div>
+              {itemExpired && <span className="expired-tag">Expirée · limite {deadlineLabel(item)}</span>}
               <h2>{item.role}</h2><p>{item.company}{item.isDemo && <em className="example-tag">Exemple</em>}</p>
-              <div className="application-card-meta"><span><MapPin size={14} />{item.location || "Lieu non précisé"}</span><span>{item.followUpAt ? `${isFollowUpDue(item, today) ? "Relance à faire" : "Relance"} · ${formatDate(item.followUpAt)}` : "Prochaine étape à définir"}</span></div>
+              <div className="application-card-meta"><span><MapPin size={14} />{item.location || "Lieu non précisé"}</span><span>{itemExpired ? "Cette offre ne peut plus aboutir" : item.followUpAt ? `${isFollowUpDue(item, today) ? "Relance à faire" : "Relance"} · ${formatDate(item.followUpAt)}` : "Prochaine étape à définir"}</span></div>
               <div className="application-card-actions">
-                <button className="button button-primary" onClick={() => setSendTarget(item)}><Send size={14} /> Envoyer</button>
+                <button className="button button-primary" disabled={itemExpired} title={itemExpired ? "Offre expirée : envoi désactivé" : undefined} onClick={() => setSendTarget(item)}><Send size={14} /> Envoyer</button>
                 <button className="button button-outline" onClick={() => { setEditing(item); setError(""); setEditorOpen(true); }}>Ouvrir le dossier</button>
                 <button className="icon-button small-icon-button delete-action" aria-label={`Supprimer ${item.role} chez ${item.company}`} onClick={() => void remove(item)}><X size={16} /></button>
               </div>
             </article>
-          ))}</div>
+          );})}</div>
         </section>
       ) : (
         <EmptyState
@@ -1321,6 +1465,30 @@ function ApplicationsPage({
           </div>
         </div>
       )}
+      {cleanupOpen && (
+        <div className="modal-backdrop" role="presentation" onClick={() => { if (!cleaning) setCleanupOpen(false); }}>
+          <div className="modal-card expired-modal" role="dialog" aria-modal="true" aria-label="Supprimer les offres expirées" onClick={(event) => event.stopPropagation()}>
+            <button className="modal-close" type="button" aria-label="Fermer" disabled={cleaning} onClick={() => setCleanupOpen(false)}><X size={17} /></button>
+            <span className="panel-kicker">NETTOYAGE DU SUIVI</span>
+            <h2>Supprimer {expired.length} offre{expired.length === 1 ? "" : "s"} expirée{expired.length === 1 ? "" : "s"} ?</h2>
+            <p>Leur date limite est dépassée : elles ne peuvent plus aboutir. La suppression est définitive et retire ces dossiers du suivi. Les versions de CV déjà générées restent dans « Préparation ».</p>
+            <ul className="expired-list">
+              {expired.slice(0, 10).map((item) => (
+                <li key={item.id}>
+                  <div><strong>{item.role}</strong><span>{item.company}{item.location ? ` · ${item.location}` : ""}</span></div>
+                  <em>Limite : {deadlineLabel(item)}</em>
+                </li>
+              ))}
+              {expired.length > 10 && <li className="expired-list-more">… et {expired.length - 10} autre{expired.length - 10 === 1 ? "" : "s"} dossier{expired.length - 10 === 1 ? "" : "s"} expiré{expired.length - 10 === 1 ? "" : "s"}.</li>}
+            </ul>
+            <div className="extension-actions">
+              <button className="button button-outline" type="button" disabled={cleaning} onClick={() => setCleanupOpen(false)}>Conserver</button>
+              <button className="button button-primary" type="button" disabled={cleaning} onClick={() => void cleanExpired()}>{cleaning ? "Suppression…" : "Supprimer définitivement"}</button>
+            </div>
+            <p className="extension-guard"><ShieldCheck size={14} /> Aucune autre donnée n’est modifiée. Vous gardez la main.</p>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -1339,6 +1507,10 @@ function ApplicationEditor({
   onSave: (record: ApplicationRecord) => Promise<void>;
 }) {
   const [form, setForm] = useState(initial);
+  const [closingAt, setClosingAt] = useState(() => offerDeadlineIso(initial));
+  const [offerParsing, setOfferParsing] = useState(false);
+  const [offerParseNotice, setOfferParseNotice] = useState("");
+  const [offerParseError, setOfferParseError] = useState("");
   const factorKeys: (keyof Omit<MatchFactors, "disqualified">)[] = [
     "skills",
     "experience",
@@ -1382,6 +1554,40 @@ function ApplicationEditor({
   const set = <K extends keyof ApplicationRecord>(key: K, value: ApplicationRecord[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  const fillFromDescription = async () => {
+    const text = form.jobDescription.trim();
+    if (text.length < 40) {
+      setOfferParseError("Collez d’abord au moins 40 caractères de l’annonce dans la description.");
+      setOfferParseNotice("");
+      return;
+    }
+    setOfferParsing(true);
+    setOfferParseError("");
+    setOfferParseNotice("");
+    try {
+      const offer: OfferTextResult = await parseOfferFromText(text);
+      setForm((current) => ({
+        ...current,
+        role: offer.title.trim() || current.role,
+        company: offer.company.trim() || current.company,
+        location: offer.location?.trim() || current.location,
+        url: offer.url.trim() || current.url,
+        source: offer.source.trim() || current.source,
+        contractType: offer.contractType.trim() || current.contractType,
+        workMode: offer.workMode.trim() || current.workMode,
+        salary: offer.salary.trim() || current.salary,
+        jobDescription: offer.description.trim() || current.jobDescription,
+      }));
+      setOfferParseNotice(
+        `Champs remplis par ${offer.provider === "cloudflare" ? "Cloudflare AI" : "Gemini"}. Vérifiez chaque information avant d’enregistrer.`,
+      );
+    } catch (failure) {
+      setOfferParseError(failure instanceof Error ? failure.message : "Remplissage automatique impossible.");
+    } finally {
+      setOfferParsing(false);
+    }
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const matchFactors = scoreReady
@@ -1391,6 +1597,7 @@ function ApplicationEditor({
       ...form,
       company: form.company.trim(),
       role: form.role.trim(),
+      notes: writeDeadlineToNotes(form.notes, closingAt),
       matchScore: calculatedScore,
       matchFactors: matchFactors ? { ...matchFactors, disqualified: isDisqualified } : null,
       disqualifierReason: disqualifierReason.trim(),
@@ -1414,6 +1621,7 @@ function ApplicationEditor({
             <Field label="Source de l’annonce"><input placeholder="Ex. site officiel, APEC…" value={form.source} onChange={(event) => set("source", event.target.value)} /></Field>
             <Field label="Lien direct"><input type="url" placeholder="https://" value={form.url} onChange={(event) => set("url", event.target.value)} /></Field>
             <Field label="Date de publication"><input type="date" value={form.publishedAt} onChange={(event) => set("publishedAt", event.target.value)} /></Field>
+            <Field label="Date limite / clôture"><input type="date" value={closingAt} onChange={(event) => setClosingAt(event.target.value)} /></Field>
             <Field label="Type de contrat"><input placeholder="CDI, CDD, Stage…" value={form.contractType} onChange={(event) => set("contractType", event.target.value)} /></Field>
             <Field label="Modalité"><input placeholder="Présentiel, hybride…" value={form.workMode} onChange={(event) => set("workMode", event.target.value)} /></Field>
             <Field label="Salaire indiqué"><input value={form.salary} onChange={(event) => set("salary", event.target.value)} /></Field>
@@ -1451,6 +1659,13 @@ function ApplicationEditor({
               placeholder="Collez ici le texte de l’annonce : missions, compétences attendues, profil recherché. Il sert uniquement à adapter votre CV et votre lettre."
             />
           </Field>
+          <div className="offer-parse-bar">
+            <button className="button button-outline" type="button" disabled={offerParsing} onClick={() => void fillFromDescription()}>
+              {offerParsing ? "Remplissage IA…" : "Remplir les champs avec l’IA"}
+            </button>
+            {offerParseNotice && <p className="cv-notice" role="status">{offerParseNotice}</p>}
+            {offerParseError && <p className="inline-error" role="alert">{offerParseError}</p>}
+          </div>
           <div className="editor-footer">
             <p><ShieldCheck size={15} /> L’enregistrement ne transmet aucune donnée à l’entreprise.</p>
             <div><button type="button" className="button button-outline" onClick={onClose}>Annuler</button><button className="button button-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button></div>
@@ -1777,6 +1992,7 @@ function SearchPage({
   const [discoveryError, setDiscoveryError] = useState("");
   const [importingUrl, setImportingUrl] = useState("");
   const [regionMessage, setRegionMessage] = useState("");
+  const [veilleMessage, setVeilleMessage] = useState("");
   useEffect(() => setForm(preferences), [preferences]);
   const update = (key: keyof SearchPreferences, value: SearchPreferences[keyof SearchPreferences]) => setForm((current) => ({ ...current, [key]: value }));
   const toggle = (key: "workModes" | "contractTypes" | "sourceChannels", value: string) => {
@@ -1857,6 +2073,28 @@ function SearchPage({
     setRegionMessage(`${count} offre${count === 1 ? "" : "s"} de votre région enregistrée${count === 1 ? "" : "s"}. Aucune candidature n’a été envoyée.`);
     setImportingUrl("");
   };
+  const importVeilleFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setVeilleMessage("");
+    setImportingUrl("veille");
+    try {
+      const offers = parseVeilleExport(await file.text());
+      let count = 0;
+      for (const offer of offers.slice(0, 20)) {
+        if (applications.some((item) => item.url.trim() === offer.url)) continue;
+        await onImport(veilleOfferToApplication(offer));
+        count += 1;
+      }
+      setVeilleMessage(`${count} offre${count === 1 ? "" : "s"} de la veille locale enregistrée${count === 1 ? "" : "s"} pour relecture. Aucune candidature envoyée.`);
+    } catch (failure) {
+      setVeilleMessage(failure instanceof Error ? failure.message : "Import de la veille impossible.");
+    } finally {
+      setImportingUrl("");
+      input.value = "";
+    }
+  };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -1874,18 +2112,18 @@ function SearchPage({
 
   return (
     <>
-      <PageHeading title="Recherche" description="Cherchez des offres ReliefWeb selon votre profil ou ouvrez les autres portails directement. Aucun envoi automatique." />
+      <PageHeading title="Recherche" description="Cherchez des offres sur ReliefWeb et Humanitaires Jobs selon votre profil, ou ouvrez les autres portails dont Emploi.cd directement. Aucun envoi automatique." />
       <form className="search-settings" onSubmit={(event) => void submit(event)}>
         <div className="search-settings-main">
           <section className="form-section">
-            <div className="form-section-heading"><div><h2>Offres proposées selon votre profil</h2><p>Recherche à la demande sur le flux public ReliefWeb ; les autres portails restent des raccourcis.</p></div><Sparkles size={19} /></div>
-            <p className="discovery-intro">Le logiciel cherche des offres récentes à partir de vos critères, puis les classe selon le profil maître. Vos coordonnées ne sont pas transmises à ReliefWeb. Le classement est indicatif : vérifiez l’annonce complète, sa date limite et vos qualifications avant toute candidature.</p>
+            <div className="form-section-heading"><div><h2>Offres proposées selon votre profil</h2><p>Recherche à la demande sur plusieurs sources publiques : ReliefWeb et Humanitaires Jobs (RD Congo). Emploi.cd est proposé en lien direct lorsque sa lecture automatique est bloquée.</p></div><Sparkles size={19} /></div>
+            <p className="discovery-intro">Le logiciel interroge ces sources avec vos critères, puis classe les offres selon le profil maître et votre pays. Vos coordonnées ne sont jamais transmises aux sites. Le classement est indicatif : vérifiez l’annonce complète, sa date limite et vos qualifications avant toute candidature.</p>
             <button type="button" className="button button-primary" disabled={discoveryBusy || importingUrl !== ""} onClick={() => void searchAutomatically()}>{discoveryBusy ? "Recherche en cours…" : "Chercher des offres adaptées"}</button>
             {discoveryError && <p className="inline-error" role="alert">{discoveryError}</p>}
             {discovery && (
               <div className="discovery-results" aria-live="polite">
                 <h3>{discovery.jobs.length} offre{discovery.jobs.length === 1 ? "" : "s"} repérée{discovery.jobs.length === 1 ? "" : "s"}</h3>
-                <p>{discovery.source} · {discovery.method} · {discovery.feedsAvailable}/{discovery.feedsRequested} flux disponibles. Cette sélection ne couvre pas tous les sites ni toutes les offres.</p>
+                <p>{discovery.source} · {discovery.method} · {discovery.feedsAvailable}/{discovery.feedsRequested} sources disponibles. Cette sélection ne couvre pas tous les sites ni toutes les offres.</p>
                 {regionJobs.length > 0 && (
                   <div className="discovery-region">
                     <button type="button" className="button button-primary" disabled={importingUrl !== ""} onClick={() => void importRegionJobs()}>
@@ -1894,7 +2132,7 @@ function SearchPage({
                     {regionMessage && <span>{regionMessage}</span>}
                   </div>
                 )}
-                {!discovery.jobs.length && <p>Aucune annonce récente dans ce flux pour ces critères. Essayez les liens directs ci-dessous ou élargissez les critères.</p>}
+                {!discovery.jobs.length && <p>Aucune annonce récente dans ces sources pour ces critères. Essayez les liens directs ci-dessous ou élargissez les critères.</p>}
                 <div className="discovery-list">{discovery.jobs.map((job) => {
                   const imported = applications.some((item) => item.url === job.url);
                   return <article className="discovery-job" key={job.url}>
@@ -1911,6 +2149,19 @@ function SearchPage({
               </div>
             )}
             <p className="discovery-caution">Aucune candidature n’est envoyée ici. La préparation par IA nécessite un CV importé et une relecture ; l’extension ne peut soumettre une offre qu’après votre accord explicite pour cette offre.</p>
+          </section>
+          <section className="form-section">
+            <div className="form-section-heading"><div><h2>Veille locale AUBAINE</h2><p>Importez le fichier produit par AUBAINE VEILLE EMPLOI. Les offres sont enregistrées comme « à vérifier », sans envoi et sans coordonnées transmises.</p></div><ArrowDownToLine size={19} /></div>
+            <input
+              type="file"
+              accept="application/json,.json"
+              aria-label="Fichier d’export de la veille locale"
+              disabled={importingUrl !== ""}
+              onChange={(event) => void importVeilleFile(event)}
+            />
+            {(veilleMessage || importingUrl === "veille") && (
+              <p className="backup-note" role="status">{importingUrl === "veille" ? "Import de la veille en cours…" : veilleMessage}</p>
+            )}
           </section>
           <section className="form-section">
             <div className="form-section-heading"><div><h2>Votre cible</h2><p>Des critères précis réduisent les offres hors sujet.</p></div><Search size={19} /></div>
@@ -1934,6 +2185,7 @@ function SearchPage({
               </Field>
               <Field label="Score minimum">
                 <div className="range-field"><input type="range" min="60" max="100" step="5" value={form.scoreThreshold} onChange={(event) => update("scoreThreshold", Number(event.target.value))} /><strong>{form.scoreThreshold}/100</strong></div>
+                {form.scoreThreshold >= 95 && <p className="search-hint">Un seuil de {form.scoreThreshold} ne laisse passer que les offres quasi parfaites. 70 à 85 équilibre pertinence et découverte. <button type="button" className="button button-outline" onClick={() => update("scoreThreshold", 70)}>Revenir à 70</button></p>}
               </Field>
             </div>
           </section>
@@ -2064,7 +2316,7 @@ function PreparationPage({
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickError, setQuickError] = useState("");
   const [quick, setQuick] = useState({ company: "", role: "", location: "", url: "", jobDescription: "" });
-  const [quickImport, setQuickImport] = useState<"url" | "pdf" | null>(null);
+  const [quickImport, setQuickImport] = useState<"url" | "pdf" | "text" | null>(null);
   const [quickNotice, setQuickNotice] = useState("");
   const [prepKind, setPrepKind] = useState<PreparationKind | null>(null);
   const [prepError, setPrepError] = useState("");
@@ -2139,7 +2391,7 @@ function PreparationPage({
     setQuick((current) => ({
       company: offer.company.trim() || current.company,
       role: offer.title.trim() || current.role,
-      location: current.location,
+      location: offer.location?.trim() || current.location,
       url: offer.url.trim() || current.url,
       jobDescription: offer.description.trim() || current.jobDescription,
     }));
@@ -2182,6 +2434,29 @@ function PreparationPage({
       applyImportedOffer({ ...offer, url: offer.url || quick.url });
     } catch (importFailure) {
       setQuickError(importFailure instanceof Error ? importFailure.message : "Lecture du PDF impossible.");
+    } finally {
+      setQuickImport(null);
+    }
+  };
+
+  const fillQuickFromText = async () => {
+    const text = quick.jobDescription.trim();
+    if (text.length < 40) {
+      setQuickError("Collez d’abord au moins 40 caractères de l’annonce dans la description.");
+      setQuickNotice("");
+      return;
+    }
+    setQuickImport("text");
+    setQuickError("");
+    setQuickNotice("");
+    try {
+      const offer = await parseOfferFromText(text);
+      applyImportedOffer(offer);
+      setQuickNotice(
+        `Champs remplis par ${offer.provider === "cloudflare" ? "Cloudflare AI" : "Gemini"}. Vérifiez puis cliquez sur « Ajouter à préparer ».`,
+      );
+    } catch (importFailure) {
+      setQuickError(importFailure instanceof Error ? importFailure.message : "Remplissage automatique impossible.");
     } finally {
       setQuickImport(null);
     }
@@ -2593,6 +2868,12 @@ function PreparationPage({
           <Field label="Description de l’offre (base de l’adaptation)">
             <textarea rows={6} value={quick.jobDescription} onChange={(event) => setQuick({ ...quick, jobDescription: event.target.value })} placeholder="Collez ici l’annonce : missions, compétences attendues, profil recherché." />
           </Field>
+          <div className="quick-import-bar">
+            <button className="button button-outline" type="button" disabled={quickImport !== null} onClick={() => void fillQuickFromText()}>
+              {quickImport === "text" ? "Remplissage IA…" : "Remplir les champs depuis ce texte"}
+            </button>
+            <p>Le texte collé est structuré par le même moteur IA : poste, entreprise, lieu, lien et description. Aucune candidature n’est envoyée.</p>
+          </div>
           {quickNotice && <p className="cv-notice" role="status">{quickNotice}</p>}
           {quickError && <div className="inline-error" role="alert">{quickError}</div>}
           <div className="draft-footer">

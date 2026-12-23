@@ -181,6 +181,7 @@ export interface ImportedOfferResult {
   url: string;
   title: string;
   company: string;
+  location?: string;
   description: string;
   thin?: boolean;
   warning?: string;
@@ -194,6 +195,20 @@ export function importOfferFromUrl(url: string): Promise<ImportedOfferResult> {
 /** Extrait le texte d'une offre PDF grâce à l'IA. */
 export function extractOfferFromPdf(pdfBase64: string): Promise<ImportedOfferResult> {
   return callJobApi<ImportedOfferResult>("/api/offers/extract-pdf", { pdfBase64 }, true);
+}
+
+export interface OfferTextResult extends ImportedOfferResult {
+  contractType: string;
+  workMode: string;
+  salary: string;
+  source: string;
+  provider?: string;
+  model?: string;
+}
+
+/** Structure une annonce collée en texte avec le même moteur IA (Gemini puis secours). */
+export function parseOfferFromText(text: string): Promise<OfferTextResult> {
+  return callJobApi<OfferTextResult>("/api/offers/parse-text", { text }, true);
 }
 
 export function importCvWithAi(file: CvFilePayload): Promise<CvImportApiResult> {

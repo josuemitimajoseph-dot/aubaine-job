@@ -6,7 +6,9 @@ export type AppSection =
   | "search"
   | "preparation"
   | "reports"
-  | "settings";
+  | "settings"
+  | "compass"
+  | "talent";
 
 export type ApplicationStatus =
   | "discovered"

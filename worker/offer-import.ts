@@ -7,6 +7,7 @@ export interface ImportedOffer {
   url: string;
   title: string;
   company: string;
+  location?: string;
   description: string;
   /** true si la page est trop pauvre en HTML (souvent rendu par JavaScript). */
   thin: boolean;
@@ -113,15 +114,55 @@ export function extractEmbeddedContent(html: string): string {
   return best;
 }
 
+/** Extrait l'objet JobPosting d'un bloc JSON-LD (schema.org) quand le site en publie un. */
+export function jobPostingFromJsonLd(html: string): { title: string; company: string; location: string; description: string } | null {
+  const scripts = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1]);
+  for (const script of scripts) {
+    if (!/JobPosting/i.test(script)) continue;
+    try {
+      const data = JSON.parse(script) as { "@graph"?: unknown[] } & Record<string, unknown>;
+      const nodes = Array.isArray(data["@graph"]) ? [data, ...data["@graph"]] : [data];
+      for (const node of nodes) {
+        const job = node as Record<string, unknown>;
+        const rawType = job["@type"];
+        const types = Array.isArray(rawType) ? rawType : [rawType];
+        if (!types.includes("JobPosting")) continue;
+        const organization = job.hiringOrganization as { name?: unknown } | undefined;
+        const locations = Array.isArray(job.jobLocation) ? job.jobLocation : [job.jobLocation];
+        const locality = locations.flatMap((entry) => {
+          const address = (entry as { address?: Record<string, unknown> } | undefined)?.address;
+          if (!address) return [];
+          return [address.addressLocality, address.addressRegion, address.addressCountry]
+            .map((value) => typeof value === "string" ? value.trim() : "")
+            .filter(Boolean);
+        });
+        const description = typeof job.description === "string" ? htmlToText(job.description) : "";
+        const title = typeof job.title === "string" ? job.title.trim() : "";
+        if (!title && !description) continue;
+        return {
+          title: title.slice(0, 200),
+          company: typeof organization?.name === "string" ? organization.name.trim().slice(0, 120) : "",
+          location: [...new Set(locality)].join(", ").slice(0, 180),
+          description: description.slice(0, MAX_DESCRIPTION),
+        };
+      }
+    } catch {
+      // Un JSON-LD invalide n'empêche pas la lecture du HTML visible.
+    }
+  }
+  return null;
+}
+
 /** Extrait titre, organisation et description d'une page d'offre. */
 export function extractOfferFromHtml(html: string, pageUrl: string): ImportedOffer {
   const clean = html.slice(0, MAX_HTML_BYTES);
+  const structured = jobPostingFromJsonLd(clean);
   const title = metaContent(clean, [
     /property=["']og:title["']\s+content=["']([^"']+)["']/i,
     /content=["']([^"']+)["']\s+property=["']og:title["']/i,
     /name=["']twitter:title["']\s+content=["']([^"']+)["']/i,
     /<title[^>]*>([^<]+)<\/title>/i,
-  ]);
+  ]) || structured?.title || "";
   const h1Match = clean.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
   const h1 = h1Match ? htmlToText(h1Match[1]).replace(/\s+/g, " ").trim() : "";
   const siteName = metaContent(clean, [
@@ -148,9 +189,22 @@ export function extractOfferFromHtml(html: string, pageUrl: string): ImportedOff
     const embedded = extractEmbeddedContent(clean);
     if (embedded.length > description.length) description = embedded;
   }
+  if (structured?.description) description = structured.description;
   description = description.slice(0, MAX_DESCRIPTION);
 
-  let company = siteName;
+  const metaOrg = metaDescription.match(/Offre d['’]emploi\s+([^:]{2,80})\s*:/i)?.[1]?.trim();
+  let company = structured?.company || metaOrg || siteName;
+  // Certaines pages (Humanitaires Jobs) ne mettent l'employeur que dans la
+  // meta description ; les liens « job-org » visibles sont des offres liées.
+  if (!structured?.company && !metaOrg) {
+    const jobOrg = htmlToText(clean.match(/class="job-org"[^>]*>([\s\S]*?)<\/a>/i)?.[1] ?? "").trim();
+    if (jobOrg) company = jobOrg;
+  }
+  if (!company) {
+    // Pages d'annonce locales (ex. Emploi.cd) : bloc « Entreprise » dans le texte visible.
+    const inline = (mainText || bodyText).match(/Entreprise\s*:?\s*\n+\s*([^\n]{2,80})/i)?.[1] ?? "";
+    if (inline && !/^(description|secteur|site|offres?)\b/i.test(inline.trim())) company = inline.trim();
+  }
   if (!company) {
     try {
       const host = new URL(pageUrl).hostname.replace(/^www\./, "");
@@ -162,10 +216,18 @@ export function extractOfferFromHtml(html: string, pageUrl: string): ImportedOff
   }
 
   const finalTitle = (h1 && h1.length <= 200 ? h1 : title) || h1 || title;
+  let location = structured?.location || "";
+  if (!location) {
+    const metaBlock = clean.match(/class="meta"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+    const spans = [...metaBlock.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)]
+      .map((match) => htmlToText(match[1]).trim()).filter(Boolean);
+    location = spans.find((value) => /congo|\brdc\b|rd congo/i.test(value)) ?? "";
+  }
   return {
     url: pageUrl,
     title: finalTitle.slice(0, 200),
     company: company.slice(0, 120),
+    location: location.slice(0, 180),
     description,
     thin: description.length < 400 || looksLikeShell(description),
   };
@@ -176,25 +238,66 @@ export function jinaUrl(pageUrl: string): string {
   return `https://r.jina.ai/${pageUrl}`;
 }
 
+/**
+ * Miroir public d'une page via le proxy de traduction Google. Utile quand le
+ * site refuse les requêtes de l'hébergeur (Cloudflare) : le proxy lit la page
+ * depuis ses propres serveurs et renvoie le HTML complet.
+ */
+export function translateProxyUrl(pageUrl: string): string | null {
+  try {
+    const url = new URL(pageUrl);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    const host = `${url.hostname.replace(/-/g, "--").replace(/\./g, "-")}.translate.goog`;
+    const params = new URLSearchParams(url.search);
+    params.delete("_x_tr_sl");
+    params.delete("_x_tr_tl");
+    params.delete("_x_tr_hl");
+    params.set("_x_tr_sl", "fr");
+    params.set("_x_tr_tl", "fr");
+    params.set("_x_tr_hl", "fr");
+    const path = url.pathname.replace(/^\//, "");
+    return `https://${host}/${path}?${params.toString()}`;
+  } catch {
+    return null;
+  }
+}
+
 /** Analyse la sortie Markdown du service de lecture (Titre: … puis contenu). */
 export function parseReaderOutput(text: string, pageUrl: string): ImportedOffer {
   const limited = text.slice(0, 400_000);
   const titleMatch = limited.match(/^Title:\s*(.+)$/m);
   const contentMatch = limited.match(/Markdown Content:\s*([\s\S]*)/i);
-  const content = (contentMatch?.[1] ?? limited).trim();
+  let content = (contentMatch?.[1] ?? limited).trim();
+  // Les lecteurs Markdown ajoutent souvent toute la navigation du site avant
+  // l'annonce : on démarre au premier grand titre suivi d'un contenu substantiel.
+  const headings = [...content.matchAll(/^#\s+(.+)$/gm)];
+  const mainHeading = headings.find((heading) => heading.index !== undefined
+    && heading[1].trim().length <= 200
+    && content.length - heading.index > 600);
+  if (mainHeading?.index !== undefined) content = content.slice(mainHeading.index);
+  content = content
+    .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "");
+  const jobTitle = mainHeading?.[1].trim().slice(0, 200) || titleMatch?.[1].trim().slice(0, 200) || "";
   const description = content.replace(/\n{3,}/g, "\n\n").slice(0, MAX_DESCRIPTION);
-  let company = "";
-  try {
-    const host = new URL(pageUrl).hostname.replace(/^www\./, "");
-    company = host.replace(/^(careers|jobs|emploi|recrutement)\./, "").split(".")[0];
-    company = company.charAt(0).toUpperCase() + company.slice(1);
-  } catch {
-    company = "";
+  let company = content.match(/##\s*Entreprise[\s\S]{0,400}?###\s*\[([^\]]{2,80})\]/i)?.[1]
+    ?? content.match(/##\s*Entreprise[\s\S]{0,200}?\n\s*###\s*([^\n]{2,80})/i)?.[1]
+    ?? "";
+  if (!company) {
+    try {
+      const host = new URL(pageUrl).hostname.replace(/^www\./, "");
+      company = host.replace(/^(careers|jobs|emploi|recrutement)\./, "").split(".")[0];
+      company = company.charAt(0).toUpperCase() + company.slice(1);
+    } catch {
+      company = "";
+    }
   }
+  const location = content.match(/##\s*Résumé du poste[\s\S]{0,500}?\*\s+([^\n]{3,80})/i)?.[1] ?? "";
   return {
     url: pageUrl,
-    title: (titleMatch?.[1] ?? "").trim().slice(0, 200),
-    company,
+    title: jobTitle,
+    company: company.slice(0, 120),
+    location: location.trim().slice(0, 180),
     description,
     thin: description.length < 200,
   };
@@ -218,6 +321,59 @@ export function buildOfferPdfMessages(): Array<{ role: string; content: string }
       content: "Extrais l'offre d'emploi de ce document PDF.",
     },
   ];
+}
+
+/** Messages IA pour structurer une annonce collée en texte. */
+export function buildOfferTextMessages(text: string): Array<{ role: string; content: string }> {
+  return [
+    {
+      role: "system",
+      content:
+        "Tu structures une offre d'emploi rédigée en français pour AUBAINE JOB.\n" +
+        "Règles strictes :\n" +
+        "- N'invente aucune information : laisse une chaîne vide si le texte ne la contient pas.\n" +
+        "- Ne modifie pas le sens de l'annonce et n'ajoute aucun commentaire.\n" +
+        "- Réponds uniquement avec un JSON valide : " +
+        '{"title":"","company":"","location":"","url":"","description":"","contractType":"","workMode":"","salary":"","source":""}.',
+    },
+    {
+      role: "user",
+      content: `Voici l'annonce à structurer :\n\n${text.slice(0, 24000)}`,
+    },
+  ];
+}
+
+export interface ParsedOfferText {
+  title: string;
+  company: string;
+  location: string;
+  url: string;
+  description: string;
+  contractType: string;
+  workMode: string;
+  salary: string;
+  source: string;
+}
+
+/** Nettoie la réponse IA sans fabriquer de donnée absente du texte source. */
+export function parseOfferTextExtraction(raw: unknown): ParsedOfferText | null {
+  if (!raw || typeof raw !== "object") return null;
+  const source = raw as Record<string, unknown>;
+  const clean = (value: unknown, max: number) =>
+    String(value ?? "").replace(/\u0000/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
+  const parsed: ParsedOfferText = {
+    title: clean(source.title, 200),
+    company: clean(source.company, 160),
+    location: clean(source.location, 160),
+    url: clean(source.url, 500),
+    description: clean(source.description, 20000),
+    contractType: clean(source.contractType, 120),
+    workMode: clean(source.workMode, 120),
+    salary: clean(source.salary, 160),
+    source: clean(source.source, 160),
+  };
+  if (!parsed.title && !parsed.company && !parsed.description) return null;
+  return parsed;
 }
 
 /** Valide et nettoie la réponse d'extraction PDF. */
