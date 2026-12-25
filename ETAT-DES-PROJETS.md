@@ -1,6 +1,6 @@
 # État des projets AUBAINE
 
-Fiche de mémoire (aucun secret ici). Mise à jour : 23 décembre 2026.
+Fiche de mémoire (aucun secret ici). Mise à jour : 25 décembre 2026.
 
 ## Nouveautés AUBAINE JOB (décembre 2026)
 
@@ -15,6 +15,9 @@ Fiche de mémoire (aucun secret ici). Mise à jour : 23 décembre 2026.
 - **19 décembre 2026** : import réel effectué dans l’espace connecté via **Recherche → Veille locale AUBAINE** : **20 nouvelles fiches** créées, compteur de candidatures passé de **70 à 90**. Deux offres du fichier étaient déjà présentes (réponse 409 attendue lors du second passage). Aucune candidature envoyée.
 - **19 décembre 2026 (correctif IA)** : l’erreur « L’IA n’a pas pu adapter le CV » (502) venait du secret Cloudflare `GEMINI_API_KEY` obsolète. Secret remplacé sur le Worker `aubaine-job` sans affichage ni stockage de sa valeur. Test réel avec la session connectée : `/api/ai/cv` répond **200**, provider `gemini`, modèle `gemini-3.5-flash-lite`.
 - **20 décembre 2026** : remplissage automatique des champs d’une offre collée en texte, avec le même moteur IA (endpoint `/api/offers/parse-text`, secours Cloudflare). Boutons ajoutés dans **Ajouter une offre** (formulaire complet) et **Préparation → Ajouter une offre** (formulaire rapide). Aucune information n’est inventée : les champs absents restent vides. Test réel dans les deux formulaires : titre, entreprise, lieu, type de contrat et modalité remplis correctement ; formulaires fermés sans enregistrement, aucun envoi. `tsc -b` OK, **152 tests** verts, build OK, Worker déployé et asset aligné (`assets/index-BxXufny6.js`).
+- **25 décembre 2026** : classement et catégorisation des offres dans **Mes candidatures** : catégories **Toutes / Déjà postulées / Brouillons gardés / À postuler**, tri par date récente, score, date d’envoi, entreprise ou statut, panneau de classement des offres déjà postulées (groupes par statut + top 5), et action **Garder en brouillon** sans envoi. `tsc -b` OK, **152 tests** verts, build OK, Worker déployé et asset aligné (`assets/index-CAQBzE8R.js`).
+- **25 décembre 2026** : les 5 offres déclarées envoyées par le candidat (n° 5–9) sont passées en **Confirmation à vérifier** avec date d’envoi déclarée ; le classement « Déjà postulées » affiche 5 dossiers. Ajout d’un contrôle anti-doublon partagé (`src/lib/offer-duplicate.ts`) sur lien canonique et couple poste/entreprise pour tous les ajouts et imports. Ajout de **Formation** (20 plateformes gratuites officielles) et des portails **Julisha, TonJob, MonCongo Jobs, Carrières RDC** dans les raccourcis de recherche. Recherche approfondie selon le CV réel (Data Manager / DHIS2 / KoboToolbox / Power BI / QGIS / Bukavu) : **23 nouvelles offres** enregistrées, 1 doublon ignoré, 117 dossiers au total. Rapport : `veille-emploi/candidatures/rapport-cv-bukavu-2026-12-25.md`. `tsc -b` OK, **155 tests** verts, build OK, Worker déployé et asset aligné (`assets/index-VieuP7Zt.js`). Aucun envoi automatique.
+- **25 décembre 2026 (sécurité, quota durable, performance, CI)** : en-têtes de sécurité ajoutés sur tout le site et l’API (`worker/security.ts` + `public/_headers` : CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS) ; quota d’utilisation IA rendu durable via un namespace KV Cloudflare (`RATE_LIMIT_KV`, binding `6d3089f3…`), avec repli en mémoire si KV indisponible ; découpage du bundle en chunks `vendor-react`, `vendor-supabase`, `vendor-docx`, `vendor-jszip`, `vendor-icons` (chunk applicatif ramené de ~1 003 Ko à ~252 Ko) ; workflow CI GitHub Actions (`.github/workflows/ci.yml` : `tsc -b`, `vitest`, `build`, déploiement Cloudflare optionnel si les secrets `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` sont configurés). `tsc -b` OK, **159 tests** verts, build OK, Worker déployé (version `7fe9a83d`). Contrôle navigateur : 11 sections chargées sans erreur console sous CSP.
 
 ## Corrections AUBAINE JOB (13 décembre 2026)
 
@@ -47,7 +50,7 @@ Fiche de mémoire (aucun secret ici). Mise à jour : 23 décembre 2026.
 | Aubaine du Kivu | https://aubaine-medicament.pages.dev | en ligne (200) |
 | Aubaine Service Pro | https://aubaine-service-pro.pages.dev | en ligne (200) |
 | Aubaine Ciné+ | https://aubaine-cine-plus.pages.dev · API https://aubaine-cine-plus-api.josuemitimajoseph.workers.dev | en ligne (200), `/api/health` OK |
-| AUBAINE JOB | https://aubaine-job.josuemitimajoseph.workers.dev | en ligne (200), version `7bc98042` |
+| AUBAINE JOB | https://aubaine-job.josuemitimajoseph.workers.dev | en ligne (200), version `7fe9a83d` |
 
 ## Dépôts GitHub (compte josuemitimajoseph-dot)
 

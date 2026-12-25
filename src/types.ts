@@ -8,6 +8,7 @@ export type AppSection =
   | "reports"
   | "settings"
   | "compass"
+  | "formation"
   | "talent";
 
 export type ApplicationStatus =

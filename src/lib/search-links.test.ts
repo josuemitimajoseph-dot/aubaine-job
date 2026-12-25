@@ -19,6 +19,10 @@ describe("raccourci volontariat UNV", () => {
       "https://www.optioncarriere.cd/",
       "https://www.mediacongo.net/emplois.html",
       "https://www.tala-com.com/offres-demploi",
+      "https://www.julisha.cd/",
+      "https://tonjob.net/offres",
+      "https://moncongojobs.com/jobs",
+      "https://www.carrieresrdc.com/emplois/bukavu",
     ]);
     expect(new Set(PUBLIC_JOB_PORTALS.map((portal) => portal.url)).size).toBe(PUBLIC_JOB_PORTALS.length);
     for (const portal of PUBLIC_JOB_PORTALS) {

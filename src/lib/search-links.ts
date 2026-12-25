@@ -5,6 +5,10 @@ export const PUBLIC_JOB_PORTALS = [
   { name: "Optioncarriere · RDC", url: "https://www.optioncarriere.cd/" },
   { name: "MediaCongo · offres d’emploi", url: "https://www.mediacongo.net/emplois.html" },
   { name: "Tala-Com · offres d’emploi", url: "https://www.tala-com.com/offres-demploi" },
+  { name: "Julisha · offres RDC", url: "https://www.julisha.cd/" },
+  { name: "TonJob · offres RDC", url: "https://tonjob.net/offres" },
+  { name: "MonCongo Jobs", url: "https://moncongojobs.com/jobs" },
+  { name: "Carrières RDC · Bukavu", url: "https://www.carrieresrdc.com/emplois/bukavu" },
 ] as const;
 
 export const UN_JOB_PORTALS = [

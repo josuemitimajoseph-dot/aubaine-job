@@ -82,6 +82,7 @@ import { HUMANITARIAN_JOB_PORTALS, isManualSearchDisabled, PUBLIC_JOB_PORTALS, U
 import { discoverJobs, discoveredJobToApplication, isJobInRegion, type DiscoveryResult, type DiscoveredJob } from "./lib/job-discovery";
 import { acquireAutoPilotLock, isAutoPilotDue, loadAutoPilot, pickAutoJobs, releaseAutoPilotLock, saveAutoPilot, type AutoPilotSettings } from "./lib/auto-pilot";
 import { parseVeilleExport, veilleOfferToApplication } from "./lib/veille-import";
+import { APPLIED_STATUSES, duplicateOfferMessage, findDuplicateOffer, isAlreadyApplied } from "./lib/offer-duplicate";
 import { translateAuthError } from "./lib/auth-errors";
 import { offerDeadlineIso, offerExpiryInfo, writeDeadlineToNotes } from "./lib/offer-expiry";
 import { createAtsPack, createAtsZip } from "./lib/ats-export";
@@ -103,6 +104,11 @@ import {
 import { initialAuthHash, supabase } from "./lib/supabase";
 import { CareerCompassPage } from "./pages/CareerCompass";
 import { TalentHubPage } from "./pages/TalentHub";
+import { TRAINING_CATEGORIES, TRAINING_LINKS } from "./lib/training-links";
+
+const DRAFT_STATUSES = new Set<ApplicationStatus>(["prepared", "awaiting_approval"]);
+const hasDraftContent = (item: ApplicationRecord) =>
+  DRAFT_STATUSES.has(item.status) || Boolean(item.coverLetter.trim() || item.recruiterMessage.trim());
 
 const navigation: { id: AppSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Vue d’ensemble", icon: LayoutDashboard },
@@ -113,6 +119,7 @@ const navigation: { id: AppSection; label: string; icon: typeof LayoutDashboard 
   { id: "preparation", label: "Préparation", icon: FileText },
   { id: "reports", label: "Rapports", icon: CalendarDays },
   { id: "settings", label: "Paramètres", icon: Settings2 },
+  { id: "formation", label: "Formation", icon: Compass },
 ];
 
 const talentNavigation: { id: AppSection; label: string; icon: typeof LayoutDashboard }[] = [
@@ -256,14 +263,12 @@ function App() {
   const handleSaveApplication = async (record: ApplicationRecord) => {
     if (!workspace) return;
     const updated = { ...record, updatedAt: new Date().toISOString() };
-    const duplicate = workspace.applications.find((item) =>
-      item.id !== updated.id &&
-      ((updated.url.trim() && item.url.trim() === updated.url.trim()) ||
-        (item.company.trim().toLocaleLowerCase("fr") === updated.company.trim().toLocaleLowerCase("fr") &&
-          item.role.trim().toLocaleLowerCase("fr") === updated.role.trim().toLocaleLowerCase("fr"))),
+    const duplicate = findDuplicateOffer(
+      workspace.applications.filter((item) => item.id !== updated.id),
+      updated,
     );
     if (duplicate) {
-      throw new Error(`Un dossier « ${duplicate.role} — ${duplicate.company} » existe déjà.`);
+      throw new Error(duplicateOfferMessage(duplicate));
     }
     if (supabase && user) {
       const saved = await saveRemoteApplication(supabase, user.id, updated);
@@ -554,6 +559,7 @@ function App() {
       />
     ),
     reports: <ReportsPage applications={workspace.applications} />,
+    formation: <FormationPage />,
     compass: (
       <CareerCompassPage
         profile={workspace.profile}
@@ -1167,6 +1173,8 @@ function ApplicationsPage({
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [recommendationFilter, setRecommendationFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("recent");
   const [editing, setEditing] = useState<ApplicationRecord | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1181,21 +1189,47 @@ function ApplicationsPage({
   const [cleanupMessage, setCleanupMessage] = useState("");
   const recommendationFor = (item: ApplicationRecord) => getRecommendation(item, scoreThreshold);
   const today = new Date().toLocaleDateString("sv-SE");
-  const hasFilters = Boolean(query) || statusFilter !== "all" || recommendationFilter !== "all";
+  const hasFilters = Boolean(query) || statusFilter !== "all" || recommendationFilter !== "all" || categoryFilter !== "all";
   const expired = useMemo(() => applications.filter((item) => offerExpiryInfo(item).expired), [applications]);
+  const appliedCount = useMemo(() => applications.filter((item) => APPLIED_STATUSES.has(item.status)).length, [applications]);
+  const draftCount = useMemo(() => applications.filter(hasDraftContent).length, [applications]);
+  const toApplyCount = applications.length - appliedCount - draftCount;
   const deadlineLabel = (item: ApplicationRecord) => {
     const { deadline } = offerExpiryInfo(item);
     return deadline === null ? "—" : new Date(deadline).toLocaleDateString("fr-FR");
   };
-  const filtered = useMemo(() => applications.filter((item) => {
+  const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("fr");
-    const matchesQuery = !q || `${item.company} ${item.role} ${item.location}`.toLocaleLowerCase("fr").includes(q);
-    const matchesStatus = statusFilter === "expired"
-      ? offerExpiryInfo(item).expired
-      : statusFilter === "all" || item.status === statusFilter;
-    const matchesRecommendation = recommendationFilter === "all" || getRecommendation(item, scoreThreshold) === recommendationFilter;
-    return matchesQuery && matchesStatus && matchesRecommendation;
-  }), [applications, query, statusFilter, recommendationFilter, scoreThreshold]);
+    return applications.filter((item) => {
+      const matchesQuery = !q || `${item.company} ${item.role} ${item.location}`.toLocaleLowerCase("fr").includes(q);
+      const matchesStatus = statusFilter === "expired"
+        ? offerExpiryInfo(item).expired
+        : statusFilter === "all" || item.status === statusFilter;
+      const matchesRecommendation = recommendationFilter === "all" || getRecommendation(item, scoreThreshold) === recommendationFilter;
+      const matchesCategory = categoryFilter === "all"
+        || (categoryFilter === "applied" && APPLIED_STATUSES.has(item.status))
+        || (categoryFilter === "draft" && hasDraftContent(item))
+        || (categoryFilter === "to_apply" && !APPLIED_STATUSES.has(item.status) && !hasDraftContent(item));
+      return matchesQuery && matchesStatus && matchesRecommendation && matchesCategory;
+    });
+  }, [applications, query, statusFilter, recommendationFilter, categoryFilter, scoreThreshold]);
+  const sorted = useMemo(() => {
+    const list = [...filtered];
+    const statusOrder = (status: ApplicationStatus) => [...APPLIED_STATUSES].indexOf(status);
+    if (sortBy === "score") return list.sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1) || b.updatedAt.localeCompare(a.updatedAt));
+    if (sortBy === "applied") return list.sort((a, b) => (b.appliedAt || "").localeCompare(a.appliedAt || "") || b.updatedAt.localeCompare(a.updatedAt));
+    if (sortBy === "company") return list.sort((a, b) => a.company.localeCompare(b.company, "fr") || a.role.localeCompare(b.role, "fr"));
+    if (sortBy === "status") return list.sort((a, b) => (statusOrder(a.status) < 0 ? 99 : statusOrder(a.status)) - (statusOrder(b.status) < 0 ? 99 : statusOrder(b.status)) || b.updatedAt.localeCompare(a.updatedAt));
+    return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }, [filtered, sortBy]);
+  const keepDraft = async (item: ApplicationRecord) => {
+    if (APPLIED_STATUSES.has(item.status)) return;
+    try {
+      await onSave({ ...item, status: "prepared", updatedAt: new Date().toISOString() });
+    } catch {
+      // L’erreur est déjà signalée par le formulaire principal.
+    }
+  };
 
   const prepareAllEmails = async () => {
     const primaryCv = cvDocuments.find((item) => item.isPrimary) ?? cvDocuments[0] ?? null;
@@ -1367,14 +1401,60 @@ function ApplicationsPage({
           </select>
           <ChevronDown size={15} />
         </label>
-        <span className="result-count">{filtered.length} résultat{filtered.length === 1 ? "" : "s"}</span>
+        <label className="select-filter">
+          <ClipboardList size={16} />
+          <span className="sr-only">Catégorie des offres</span>
+          <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+            <option value="all">Toutes catégories ({applications.length})</option>
+            <option value="applied">Déjà postulées ({appliedCount})</option>
+            <option value="draft">Brouillons gardés ({draftCount})</option>
+            <option value="to_apply">À postuler ({toApplyCount})</option>
+          </select>
+          <ChevronDown size={15} />
+        </label>
+        <label className="select-filter">
+          <ArrowDownToLine size={16} />
+          <span className="sr-only">Trier les candidatures</span>
+          <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+            <option value="recent">Trier : plus récentes</option>
+            <option value="score">Trier : meilleur score</option>
+            <option value="applied">Trier : date d’envoi</option>
+            <option value="company">Trier : entreprise A–Z</option>
+            <option value="status">Trier : statut</option>
+          </select>
+          <ChevronDown size={15} />
+        </label>
+        <span className="result-count">{sorted.length} résultat{sorted.length === 1 ? "" : "s"}</span>
       </section>
+      {categoryFilter === "applied" && (
+        <section className="applied-ranking" aria-label="Classement des offres déjà postulées">
+          <div className="applied-ranking-head">
+            <div><span className="panel-kicker">CLASSEMENT</span><h3>Offres déjà postulées</h3></div>
+            <span>{appliedCount} dossier{appliedCount === 1 ? "" : "s"}</span>
+          </div>
+          <div className="applied-groups">
+            {[...APPLIED_STATUSES].map((status) => {
+              const count = applications.filter((item) => item.status === status).length;
+              return <span className="applied-group" key={status}><StatusBadge status={status} /><strong>{count}</strong></span>;
+            })}
+          </div>
+          {sorted.length > 0 && (
+            <ol className="applied-top">
+              {sorted.slice(0, 5).map((item) => <li key={item.id}>
+                <strong>{item.role}</strong> · {item.company}
+                <span>{item.matchScore === null ? "Score non évalué" : `${item.matchScore}/100`} · <StatusBadge status={item.status} /></span>
+              </li>)}
+            </ol>
+          )}
+          <p className="muted">Classement indicatif : vérifiez toujours les réponses et les dates de relance sur le site de l’employeur. Aucun envoi automatique.</p>
+        </section>
+      )}
       {error && <div className="inline-error" role="alert">{error}</div>}
-      {filtered.length ? (
+      {sorted.length ? (
         <section className="application-table-wrap" aria-label="Liste des candidatures">
           <table className="application-table">
             <thead><tr><th>Poste et entreprise</th><th>Localisation</th><th>Compatibilité</th><th>Statut</th><th>Prochaine étape</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{filtered.map((item) => {
+            <tbody>{sorted.map((item) => {
               const itemExpired = offerExpiryInfo(item).expired;
               return (
               <tr key={item.id} className={itemExpired ? "application-row-expired" : undefined}>
@@ -1398,6 +1478,7 @@ function ApplicationsPage({
                 </td>
                 <td className="date-cell">{itemExpired ? `Date limite dépassée · ${deadlineLabel(item)}` : item.followUpAt ? `${isFollowUpDue(item, today) ? "Relance à faire" : "Relance"} · ${formatDate(item.followUpAt)}` : item.appliedAt ? `Envoi déclaré · ${formatDate(item.appliedAt)}` : "À définir"}</td>
                 <td><div className="row-actions">
+                  {!APPLIED_STATUSES.has(item.status) && <button className="icon-button small-icon-button" aria-label={`Garder ${item.role} en brouillon`} title="Garder le brouillon, sans envoi" onClick={() => void keepDraft(item)}><FileText size={16} /></button>}
                   <button className="icon-button small-icon-button send-action" aria-label={`Envoyer ${item.role} chez ${item.company}`} title={itemExpired ? "Offre expirée : envoi désactivé" : "Envoyer avec l’extension"} disabled={itemExpired} onClick={() => setSendTarget(item)}><Send size={16} /></button>
                   <button className="icon-button small-icon-button" aria-label={`Modifier ${item.role} chez ${item.company}`} onClick={() => { setEditing(item); setError(""); setEditorOpen(true); }}><Settings2 size={16} /></button>
                   <button className="icon-button small-icon-button delete-action" aria-label={`Supprimer ${item.role} chez ${item.company}`} onClick={() => void remove(item)}><X size={16} /></button>
@@ -1405,7 +1486,7 @@ function ApplicationsPage({
               </tr>
             );})}</tbody>
           </table>
-          <div className="application-cards">{filtered.map((item) => {
+          <div className="application-cards">{sorted.map((item) => {
             const itemExpired = offerExpiryInfo(item).expired;
             return (
             <article className={`application-card ${itemExpired ? "application-card-expired" : ""}`} key={item.id}>
@@ -1420,6 +1501,7 @@ function ApplicationsPage({
               <h2>{item.role}</h2><p>{item.company}{item.isDemo && <em className="example-tag">Exemple</em>}</p>
               <div className="application-card-meta"><span><MapPin size={14} />{item.location || "Lieu non précisé"}</span><span>{itemExpired ? "Cette offre ne peut plus aboutir" : item.followUpAt ? `${isFollowUpDue(item, today) ? "Relance à faire" : "Relance"} · ${formatDate(item.followUpAt)}` : "Prochaine étape à définir"}</span></div>
               <div className="application-card-actions">
+                {!APPLIED_STATUSES.has(item.status) && <button className="button button-outline" title="Garder le brouillon, sans envoi" onClick={() => void keepDraft(item)}><FileText size={14} /> Garder le brouillon</button>}
                 <button className="button button-primary" disabled={itemExpired} title={itemExpired ? "Offre expirée : envoi désactivé" : undefined} onClick={() => setSendTarget(item)}><Send size={14} /> Envoyer</button>
                 <button className="button button-outline" onClick={() => { setEditing(item); setError(""); setEditorOpen(true); }}>Ouvrir le dossier</button>
                 <button className="icon-button small-icon-button delete-action" aria-label={`Supprimer ${item.role} chez ${item.company}`} onClick={() => void remove(item)}><X size={16} /></button>
@@ -2062,7 +2144,7 @@ function SearchPage({
     setRegionMessage("");
     let count = 0;
     for (const job of regionJobs.slice(0, 8)) {
-      if (applications.some((item) => item.url === job.url)) continue;
+      if (findDuplicateOffer(applications, discoveredJobToApplication(job))) continue;
       try {
         await onImport(discoveredJobToApplication(job));
         count += 1;
@@ -2082,12 +2164,17 @@ function SearchPage({
     try {
       const offers = parseVeilleExport(await file.text());
       let count = 0;
+      let deja = 0;
       for (const offer of offers.slice(0, 20)) {
-        if (applications.some((item) => item.url.trim() === offer.url)) continue;
+        const duplicate = findDuplicateOffer(applications, veilleOfferToApplication(offer));
+        if (duplicate) {
+          if (isAlreadyApplied(duplicate)) deja += 1;
+          continue;
+        }
         await onImport(veilleOfferToApplication(offer));
         count += 1;
       }
-      setVeilleMessage(`${count} offre${count === 1 ? "" : "s"} de la veille locale enregistrée${count === 1 ? "" : "s"} pour relecture. Aucune candidature envoyée.`);
+      setVeilleMessage(`${count} offre${count === 1 ? "" : "s"} de la veille locale enregistrée${count === 1 ? "" : "s"} pour relecture${deja ? ` · ${deja} déjà postulée${deja === 1 ? "" : "s"} ignorée${deja === 1 ? "" : "s"}` : ""}. Aucune candidature envoyée.`);
     } catch (failure) {
       setVeilleMessage(failure instanceof Error ? failure.message : "Import de la veille impossible.");
     } finally {
@@ -2134,7 +2221,8 @@ function SearchPage({
                 )}
                 {!discovery.jobs.length && <p>Aucune annonce récente dans ces sources pour ces critères. Essayez les liens directs ci-dessous ou élargissez les critères.</p>}
                 <div className="discovery-list">{discovery.jobs.map((job) => {
-                  const imported = applications.some((item) => item.url === job.url);
+                  const duplicate = findDuplicateOffer(applications, discoveredJobToApplication(job));
+                  const imported = Boolean(duplicate);
                   return <article className="discovery-job" key={job.url}>
                     <h4>{job.title}</h4>
                     <p><strong>{job.organization || "Organisation à vérifier"}</strong>{job.location ? ` · ${job.location}` : ""}</p>
@@ -2142,7 +2230,7 @@ function SearchPage({
                     <p>{job.summary.slice(0, 280)}{job.summary.length > 280 ? "…" : ""}</p>
                     <div className="discovery-actions">
                       <a className="button button-outline" href={job.url} target="_blank" rel="noopener noreferrer">Lire l’offre sur {job.source} <ArrowRight size={14} /></a>
-                      <button type="button" className="button button-primary" disabled={imported || importingUrl !== ""} onClick={() => void importJob(job)}>{imported ? "Déjà enregistrée" : importingUrl === job.url ? "Enregistrement…" : "Enregistrer et préparer"}</button>
+                      <button type="button" className="button button-primary" disabled={imported || importingUrl !== ""} onClick={() => void importJob(job)}>{imported ? (isAlreadyApplied(duplicate) ? "Déjà postulée" : "Déjà enregistrée") : importingUrl === job.url ? "Enregistrement…" : "Enregistrer et préparer"}</button>
                     </div>
                   </article>;
                 })}</div>
@@ -2356,6 +2444,15 @@ function PreparationPage({
     event.preventDefault();
     if (!quick.role.trim() || !quick.company.trim()) {
       setQuickError("Indiquez au moins l’entreprise et le poste visé.");
+      return;
+    }
+    const duplicate = findDuplicateOffer(applications, {
+      company: quick.company.trim(),
+      role: quick.role.trim(),
+      url: quick.url.trim(),
+    });
+    if (duplicate) {
+      setQuickError(duplicateOfferMessage(duplicate));
       return;
     }
     setQuickBusy(true);
@@ -3268,6 +3365,53 @@ function AdaptationCard({
         )}
       </div>
     </article>
+  );
+}
+
+function FormationPage() {
+  const [category, setCategory] = useState<(typeof TRAINING_CATEGORIES)[number]>("Toutes");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLocaleLowerCase("fr");
+  const visible = TRAINING_LINKS.filter((link) =>
+    (category === "Toutes" || link.category === category)
+    && (!q || `${link.name} ${link.organization} ${link.domains}`.toLocaleLowerCase("fr").includes(q)),
+  );
+  return (
+    <>
+      <PageHeading
+        title="Formation gratuite"
+        description={`${TRAINING_LINKS.length} plateformes officielles de formation gratuite · liens externes à vérifier avant inscription.`}
+      />
+      <div className="alert alert-info"><span>
+        AUBAINE JOB ne dispense pas ces cours et ne collecte aucun compte sur ces plateformes.
+        Les liens s’ouvrent dans un nouvel onglet ; vérifiez toujours l’adresse officielle avant de créer un compte.
+      </span></div>
+      <section className="toolbar" aria-label="Filtres des formations">
+        <label className="search-field">
+          <Search size={17} />
+          <span className="sr-only">Rechercher une formation</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Organisation, domaine, compétence…" />
+        </label>
+        <label className="select-filter">
+          <Filter size={16} />
+          <span className="sr-only">Catégorie de formation</span>
+          <select value={category} onChange={(event) => setCategory(event.target.value as (typeof TRAINING_CATEGORIES)[number])}>
+            {TRAINING_CATEGORIES.map((item) => <option value={item} key={item}>{item}</option>)}
+          </select>
+          <ChevronDown size={15} />
+        </label>
+        <span className="result-count">{visible.length} plateforme{visible.length === 1 ? "" : "s"}</span>
+      </section>
+      <div className="formation-grid">
+        {visible.map((link) => <article className="formation-card" key={link.name}>
+          <div className="formation-card-top"><span className="formation-category">{link.category}</span><span className="formation-free">Gratuit</span></div>
+          <h3>{link.name}</h3>
+          <p className="formation-org">{link.organization}</p>
+          <p className="formation-domains">{link.domains}</p>
+          <a className="button button-outline" href={link.url} target="_blank" rel="noopener noreferrer">Ouvrir la plateforme <ArrowRight size={14} /></a>
+        </article>)}
+      </div>
+    </>
   );
 }
 

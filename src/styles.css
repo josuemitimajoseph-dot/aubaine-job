@@ -219,6 +219,23 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .select-filter { display: flex; align-items: center; gap: 8px; padding: 0 9px; color: #6e7f8e; }
 .select-filter select { max-width: 190px; height: 35px; border: 0; outline: 0; color: #324a5e; background: transparent; font-size: 11px; }
 .result-count { padding: 0 8px; color: #788895; font-size: 10px; white-space: nowrap; }
+.applied-ranking { margin: 0 0 16px; padding: 14px 16px; border: 1px solid #d9e5df; border-radius: 8px; background: #f6faf8; }
+.applied-ranking-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.applied-ranking-head h3 { margin: 2px 0 0; font-size: 15px; }
+.applied-ranking-head > span { color: #2f7865; font-size: 11px; font-weight: 700; }
+.applied-groups { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.applied-group { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid #e2e8ec; border-radius: 6px; background: #fff; font-size: 11px; }
+.applied-top { margin: 0 0 10px; padding-left: 20px; font-size: 12px; line-height: 1.9; }
+.applied-top li span { margin-left: 8px; color: #526778; font-size: 11px; }
+.applied-ranking .muted { margin: 0; font-size: 11px; }
+.formation-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.formation-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid #e2e8ec; border-radius: 8px; background: #fff; }
+.formation-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.formation-category { color: #526778; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.formation-free { padding: 3px 7px; border-radius: 999px; background: #e9f6ef; color: #2f7865; font-size: 10px; font-weight: 700; }
+.formation-card h3 { margin: 0; font-size: 14px; line-height: 1.35; }
+.formation-org { margin: 0; color: #526778; font-size: 11px; }
+.formation-domains { margin: 0 0 4px; color: #263b4a; font-size: 12px; line-height: 1.5; flex: 1; }
 .application-table-wrap { overflow: hidden; border: 1px solid #e0e7eb; border-radius: 7px; background: #fff; }
 .application-table { width: 100%; border-collapse: collapse; text-align: left; }
 .application-table th { height: 42px; padding: 0 14px; color: #788895; background: #f8fafb; font-size: 9px; font-weight: 700; letter-spacing: .025em; }

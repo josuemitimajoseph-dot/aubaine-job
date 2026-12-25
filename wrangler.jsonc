@@ -11,6 +11,12 @@
   "ai": {
     "binding": "AI"
   },
+  "kv_namespaces": [
+    {
+      "binding": "RATE_LIMIT_KV",
+      "id": "6d3089f379e24c74bb166b715b3d77a6"
+    }
+  ],
   "vars": {
     "SUPABASE_URL": "https://rqfmlnxkrnbldcktoeph.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_E8ZdatevvxoGskGPUzVuYw_NcKTIhRa"

@@ -51,6 +51,7 @@ import {
   sanitizeHiringTestPreparation,
   sanitizeInterviewPreparation,
 } from "./preparation";
+import { withSecurityHeaders } from "./security";
 
 interface Env {
   AI: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
@@ -58,6 +59,11 @@ interface Env {
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
   GEMINI_API_KEY?: string;
+  /** Quota durable facultatif (KV Cloudflare) ; à défaut, le quota en mémoire du Worker s’applique. */
+  RATE_LIMIT_KV?: {
+    get(key: string): Promise<string | null>;
+    put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  };
 }
 
 /** Modèles Gemini essayés dans l'ordre. Les plus rapides d'abord, le plus puissant en secours. */
@@ -90,7 +96,7 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function rateLimit(userId: string): boolean {
+function rateLimitInMemory(userId: string): boolean {
   const now = Date.now();
   if (buckets.size > 2000) {
     for (const [key, bucket] of buckets) if (bucket.resetAt < now) buckets.delete(key);
@@ -103,6 +109,46 @@ function rateLimit(userId: string): boolean {
   if (bucket.count >= RATE_LIMIT) return false;
   bucket.count += 1;
   return true;
+}
+
+async function rateLimitInKv(env: Env, key: string): Promise<boolean | null> {
+  const kv = env.RATE_LIMIT_KV;
+  if (!kv) return null;
+  try {
+    const now = Date.now();
+    const storageKey = `rl:${key}`;
+    const stored = await kv.get(storageKey);
+    let bucket: { count: number; resetAt: number } | null = null;
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored) as { count?: unknown; resetAt?: unknown };
+        if (typeof parsed.count === "number" && typeof parsed.resetAt === "number") {
+          bucket = { count: parsed.count, resetAt: parsed.resetAt };
+        }
+      } catch {
+        bucket = null;
+      }
+    }
+    if (!bucket || bucket.resetAt < now) {
+      bucket = { count: 1, resetAt: now + RATE_WINDOW_MS };
+    } else if (bucket.count >= RATE_LIMIT) {
+      return false;
+    } else {
+      bucket.count += 1;
+    }
+    const ttl = Math.max(60, Math.ceil((bucket.resetAt - now) / 1000));
+    await kv.put(storageKey, JSON.stringify(bucket), { expirationTtl: ttl });
+    return true;
+  } catch {
+    // KV indisponible : on retombe sur le quota mémoire pour ne pas bloquer le service.
+    return null;
+  }
+}
+
+async function rateLimit(env: Env, userId: string): Promise<boolean> {
+  const durable = await rateLimitInKv(env, userId);
+  if (durable !== null) return durable;
+  return rateLimitInMemory(userId);
 }
 
 function isCoolingDown(key: string): boolean {
@@ -207,7 +253,7 @@ async function handleFill(request: Request, env: Env): Promise<Response> {
   if (!user) {
     return json({ error: "Session invalide ou expirée. Reconnectez-vous dans l’extension." }, 401);
   }
-  if (!rateLimit(user.id)) {
+  if (!(await rateLimit(env, user.id))) {
     return json({ error: "Limite atteinte : patientez avant de relancer le remplissage." }, 429);
   }
 
@@ -345,7 +391,7 @@ async function handleCv(request: Request, env: Env): Promise<Response> {
   if (!user) {
     return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
   }
-  if (!rateLimit(user.id)) {
+  if (!(await rateLimit(env, user.id))) {
     return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
   }
 
@@ -452,7 +498,7 @@ async function handleCv(request: Request, env: Env): Promise<Response> {
 async function handleJobDiscovery(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Connectez-vous pour rechercher des offres selon votre profil." }, 401);
-  if (!rateLimit(user.id)) return json({ error: "Limite de recherches atteinte. Réessayez plus tard." }, 429);
+  if (!(await rateLimit(env, user.id))) return json({ error: "Limite de recherches atteinte. Réessayez plus tard." }, 429);
   const raw = await request.text();
   if (raw.length > 6000) return json({ error: "Critères de recherche trop longs." }, 413);
   let body: Record<string, unknown>;
@@ -563,7 +609,7 @@ async function handleJobDiscovery(request: Request, env: Env): Promise<Response>
 async function handleEvaluate(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Connectez-vous pour évaluer les offres." }, 401);
-  if (!rateLimit(user.id)) return json({ error: "Limite d’évaluations atteinte. Réessayez plus tard." }, 429);
+  if (!(await rateLimit(env, user.id))) return json({ error: "Limite d’évaluations atteinte. Réessayez plus tard." }, 429);
   const raw = await request.text();
   if (raw.length > 6000) return json({ error: "Données trop volumineuses." }, 413);
   let body: Record<string, unknown>;
@@ -626,7 +672,7 @@ const FETCH_USER_AGENT =
 /** Importe une offre depuis un lien : lecture directe, puis secours pour les pages rendues par JavaScript. */
 async function handleImportUrl(request: Request, env: Env): Promise<Response> {
   const ip = request.headers.get("cf-connecting-ip") ?? "anon";
-  if (!rateLimit(`import:${ip}`)) {
+  if (!(await rateLimit(env, `import:${ip}`))) {
     return json({ error: "Limite d’import atteinte. Réessayez dans un instant." }, 429);
   }
   const raw = await request.text();
@@ -714,7 +760,7 @@ async function handleImportUrl(request: Request, env: Env): Promise<Response> {
 async function handleExtractPdf(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
-  if (!rateLimit(user.id)) {
+  if (!(await rateLimit(env, user.id))) {
     return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
   }
   const raw = await request.text();
@@ -750,7 +796,7 @@ async function handleExtractPdf(request: Request, env: Env): Promise<Response> {
 async function handleParseOfferText(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
-  if (!rateLimit(user.id)) {
+  if (!(await rateLimit(env, user.id))) {
     return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
   }
   const raw = await request.text();
@@ -778,8 +824,7 @@ async function handleParseOfferText(request: Request, env: Env): Promise<Respons
   return json({ ...parsed, provider: generated.provider, model: generated.model });
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health") {
@@ -845,5 +890,10 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return withSecurityHeaders(await handleRequest(request, env));
   },
 };
