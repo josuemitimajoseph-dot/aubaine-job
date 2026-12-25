@@ -64,4 +64,20 @@ describe("import de la veille locale AUBAINE", () => {
     expect(record.recruiterContact).toBe("");
     expect(record.notes).toContain("Aucune candidature envoyée");
   });
+
+  it("accepte aussi les offres Humanitaires Jobs produites par la veille automatique", () => {
+    const offers = parseVeilleExport(JSON.stringify({
+      format: "aubaine-veille-emploi/v1",
+      offers: [{
+        title: "Expert SIG / Cartographie (RD Congo)",
+        url: "https://humanitairejobs.org/fr/offre/rw-4242874-expert-sig-cartographie/",
+        source: "Humanitaires Jobs",
+        location: "RD Congo",
+        points: 12,
+        discoveredAt: "2026-12-25T06:00:00.000Z",
+      }],
+    }));
+    expect(offers).toHaveLength(1);
+    expect(offers[0].source).toBe("Humanitaires Jobs");
+  });
 });

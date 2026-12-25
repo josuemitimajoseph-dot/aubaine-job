@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildOfferPdfMessages,
   buildOfferTextMessages,
+  extractContactEmail,
   extractEmbeddedContent,
   extractOfferFromHtml,
   htmlToText,
@@ -266,5 +267,45 @@ describe("structuration d’une annonce collée en texte", () => {
   it("refuse une réponse sans aucune information exploitable", () => {
     expect(parseOfferTextExtraction({})).toBeNull();
     expect(parseOfferTextExtraction("texte")).toBeNull();
+  });
+
+  it("récupère l’adresse de candidature fournie par l’IA ou, à défaut, dans le texte", () => {
+    const fromAi = parseOfferTextExtraction({
+      title: "Data Manager",
+      description: "Envoyez votre CV à rh@ong-exemple.cd.",
+      contactEmail: "rh@ong-exemple.cd",
+    });
+    expect(fromAi?.contactEmail).toBe("rh@ong-exemple.cd");
+    const fallback = parseOfferTextExtraction({
+      title: "Data Manager",
+      description: "Merci d’adresser votre candidature à recrutement@organisation.cd avant le 30 juin.",
+    });
+    expect(fallback?.contactEmail).toBe("recrutement@organisation.cd");
+  });
+});
+
+describe("extractContactEmail", () => {
+  it("privilégie l’adresse de candidature et ignore les adresses techniques", () => {
+    const text = [
+      "Site réalisé par webmaster@agence.cd — image logo@2x.png",
+      "Contact presse : presse@organisation.cd",
+      "Pour postuler, envoyez votre CV et votre lettre à recrutement@organisation.cd.",
+      "Ne pas répondre : noreply@organisation.cd",
+    ].join("\n");
+    expect(extractContactEmail(text)).toBe("recrutement@organisation.cd");
+  });
+
+  it("ignore les adresses d’exemple et les fichiers d’images", () => {
+    expect(extractContactEmail("Écrivez à nom@exemple.com ou contact@example.com, icone@3x.webp")).toBe("");
+    expect(extractContactEmail("Aucune adresse dans cette annonce.")).toBe("");
+  });
+
+  it("relève un mailto: caché dans le HTML de l’offre", () => {
+    const html = `<html><body><main><h1>Chargé de suivi-évaluation</h1>
+      <p>${"Suivi des indicateurs et rapports mensuels. ".repeat(20)}</p>
+      <a href="mailto:rh@fondation-exemple.cd?subject=Candidature">Postuler par e-mail</a>
+      </main></body></html>`;
+    const offer = extractOfferFromHtml(html, "https://www.emploi.cd/offre/1");
+    expect(offer.contactEmail).toBe("rh@fondation-exemple.cd");
   });
 });

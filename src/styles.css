@@ -782,6 +782,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .auth-panel { padding: 23px; }
 }
 
+.page-loading {
+  padding: 56px 20px;
+  text-align: center;
+  color: #516677;
+  font-size: 14px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }

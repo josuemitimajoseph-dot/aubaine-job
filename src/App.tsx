@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
   ArrowDownToLine,
@@ -102,9 +102,16 @@ import {
   uploadBackupToSupabase,
 } from "./lib/drive-backup";
 import { initialAuthHash, supabase } from "./lib/supabase";
-import { CareerCompassPage } from "./pages/CareerCompass";
-import { TalentHubPage } from "./pages/TalentHub";
+import { APP_VERSION } from "./lib/app-version";
 import { TRAINING_CATEGORIES, TRAINING_LINKS } from "./lib/training-links";
+
+// Pages lourdes chargées à la demande : elles ne sont téléchargées qu'à l'ouverture de leur section.
+const CareerCompassPage = lazy(() =>
+  import("./pages/CareerCompass").then((module) => ({ default: module.CareerCompassPage })),
+);
+const TalentHubPage = lazy(() =>
+  import("./pages/TalentHub").then((module) => ({ default: module.TalentHubPage })),
+);
 
 const DRAFT_STATUSES = new Set<ApplicationStatus>(["prepared", "awaiting_approval"]);
 const hasDraftContent = (item: ApplicationRecord) =>
@@ -698,7 +705,9 @@ function App() {
               <CircleHelp size={17} /> {loadError}
             </div>
           )}
-          {sectionContent[section]}
+          <Suspense fallback={<div className="page-loading" role="status">Chargement de l’espace…</div>}>
+            {sectionContent[section]}
+          </Suspense>
         </div>
       </main>
       {toast && <div className="toast" role="status"><Check size={17} />{toast}</div>}
@@ -1658,10 +1667,11 @@ function ApplicationEditor({
         contractType: offer.contractType.trim() || current.contractType,
         workMode: offer.workMode.trim() || current.workMode,
         salary: offer.salary.trim() || current.salary,
+        recruiterContact: offer.contactEmail?.trim() || current.recruiterContact,
         jobDescription: offer.description.trim() || current.jobDescription,
       }));
       setOfferParseNotice(
-        `Champs remplis par ${offer.provider === "cloudflare" ? "Cloudflare AI" : "Gemini"}. Vérifiez chaque information avant d’enregistrer.`,
+        `Champs remplis par ${offer.provider === "cloudflare" ? "Cloudflare AI" : "Gemini"}${offer.contactEmail ? " · e-mail de contact détecté" : ""}. Vérifiez chaque information avant d’enregistrer.`,
       );
     } catch (failure) {
       setOfferParseError(failure instanceof Error ? failure.message : "Remplissage automatique impossible.");
@@ -1884,6 +1894,7 @@ function CvPage({
             <summary>Ou coller le texte du CV</summary>
             <textarea
               rows={8}
+              aria-label="Contenu du CV à coller"
               value={pasted}
               onChange={(event) => {
                 setPasted(event.target.value);
@@ -2403,7 +2414,7 @@ function PreparationPage({
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickError, setQuickError] = useState("");
-  const [quick, setQuick] = useState({ company: "", role: "", location: "", url: "", jobDescription: "" });
+  const [quick, setQuick] = useState({ company: "", role: "", location: "", url: "", recruiterContact: "", jobDescription: "" });
   const [quickImport, setQuickImport] = useState<"url" | "pdf" | "text" | null>(null);
   const [quickNotice, setQuickNotice] = useState("");
   const [prepKind, setPrepKind] = useState<PreparationKind | null>(null);
@@ -2466,6 +2477,7 @@ function PreparationPage({
         location: quick.location.trim(),
         url: quick.url.trim(),
         source: "Ajout manuel",
+        recruiterContact: quick.recruiterContact.trim(),
         jobDescription: quick.jobDescription.trim(),
         status: "discovered",
         createdAt: now,
@@ -2474,7 +2486,7 @@ function PreparationPage({
       await onSave(record);
       setSelectedId(record.id);
       setDraft(record);
-      setQuick({ company: "", role: "", location: "", url: "", jobDescription: "" });
+      setQuick({ company: "", role: "", location: "", url: "", recruiterContact: "", jobDescription: "" });
       setQuickOpen(false);
     } catch (saveFailure) {
       setQuickError(saveFailure instanceof Error ? saveFailure.message : "L’offre n’a pas pu être ajoutée.");
@@ -2490,12 +2502,15 @@ function PreparationPage({
       role: offer.title.trim() || current.role,
       location: offer.location?.trim() || current.location,
       url: offer.url.trim() || current.url,
+      recruiterContact: offer.contactEmail?.trim() || current.recruiterContact,
       jobDescription: offer.description.trim() || current.jobDescription,
     }));
     setQuickNotice(
       offer.warning
         ? "Offre partiellement lue : complétez la description si besoin."
-        : "Offre importée : vérifiez les champs puis cliquez sur « Ajouter à préparer ».",
+        : offer.contactEmail?.trim()
+          ? "Offre importée avec l’e-mail de contact détecté : vérifiez les champs puis cliquez sur « Ajouter à préparer »."
+          : "Offre importée : vérifiez les champs puis cliquez sur « Ajouter à préparer ».",
     );
   };
 
@@ -2940,6 +2955,14 @@ function PreparationPage({
                   {quickImport === "url" ? "Lecture…" : "Importer ce lien"}
                 </button>
               </div>
+            </Field>
+            <Field label="Contact recruteur (e-mail, facultatif)">
+              <input
+                type="email"
+                value={quick.recruiterContact}
+                onChange={(event) => setQuick({ ...quick, recruiterContact: event.target.value })}
+                placeholder="Ex. rh@organisation.cd"
+              />
             </Field>
           </div>
           <div className="quick-import-bar">
@@ -3869,7 +3892,7 @@ function SettingsPage({
             </p>
           </div>
         </section>
-        <p className="settings-footnote">AUBAINE JOB · Les envois de candidatures restent soumis à votre autorisation.</p>
+        <p className="settings-footnote">AUBAINE JOB v{APP_VERSION} · Les envois de candidatures restent soumis à votre autorisation.</p>
       </div>
     </>
   );

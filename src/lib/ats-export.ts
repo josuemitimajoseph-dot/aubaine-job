@@ -1,5 +1,3 @@
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
-import JSZip from "jszip";
 import type { ApplicationRecord, CvAdaptation, MasterProfile } from "../types";
 
 export interface AtsDossier {
@@ -65,6 +63,7 @@ export function buildAtsDossier(application: ApplicationRecord, adaptation: CvAd
 }
 
 async function createPlainDocx(title: string, text: string): Promise<Blob> {
+  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await import("docx");
   const children = text.split("\n").map((line) => {
     const value = line.trim();
     if (!value) return new Paragraph("");
@@ -89,6 +88,7 @@ export async function createAtsPack(
   profile: MasterProfile,
 ): Promise<{ zip: Blob; fileName: string }> {
   const dossier = buildAtsDossier(application, adaptation, profile);
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   const cvDocx = await createPlainDocx(`CV ATS — ${application.role}`, dossier.cvText);
   const letterDocx = await createPlainDocx(`Lettre ATS — ${application.role}`, dossier.letterText);
@@ -107,6 +107,7 @@ export async function createAtsZip(
   entries: Array<{ application: ApplicationRecord; adaptation: CvAdaptation }>,
   profile: MasterProfile,
 ): Promise<{ blob: Blob; fileName: string; count: number }> {
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   for (const { application, adaptation } of entries) {
     const dossier = buildAtsDossier(application, adaptation, profile);

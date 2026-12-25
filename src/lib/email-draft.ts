@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 import { buildApplicationDossier, createApplicationDossierDocx, type ApplicationDossier } from "./application-dossier";
 import type { ApplicationRecord, CvAdaptation, CvDocument, MasterProfile } from "../types";
 
@@ -19,6 +18,7 @@ export async function createEmailDraftZip(
   entries: Array<{ application: ApplicationRecord; cv: CvDocument | null; adaptation: CvAdaptation | null }>,
   profile: MasterProfile,
 ): Promise<{ blob: Blob; fileName: string; count: number; skipped: number }> {
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   let count = 0;
   let skipped = 0;

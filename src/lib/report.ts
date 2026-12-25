@@ -1,14 +1,3 @@
-import {
-  Document,
-  HeadingLevel,
-  Packer,
-  Paragraph,
-  Table,
-  TableCell,
-  TableRow,
-  TextRun,
-  WidthType,
-} from "docx";
 import type { ApplicationRecord } from "../types";
 import { STATUS_LABELS } from "../types";
 
@@ -68,6 +57,8 @@ export async function createDocxReport(
   applications: ApplicationRecord[],
   date: string,
 ): Promise<Blob> {
+  // Chargement différé de la bibliothèque Word : le bundle initial reste léger.
+  const { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = await import("docx");
   const header = ["Entreprise", "Poste", "Lieu", "Score", "Statut", "Date déclarée", "Relance prévue", "Source", "Lien de l’offre"];
   const cell = (text: string, bold = false) =>
     new TableCell({
@@ -135,6 +126,7 @@ export interface CvExportInput {
 }
 
 export async function createDocxCv(cv: CvExportInput): Promise<Blob> {
+  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await import("docx");
   const lines = (value: string) => value
     .split(/\r?\n/)
     .map((line) => line.trim())

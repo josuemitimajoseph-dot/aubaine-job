@@ -9,6 +9,8 @@ export interface ImportedOffer {
   company: string;
   location?: string;
   description: string;
+  /** Meilleure adresse e-mail de candidature trouvée dans l'annonce (vide si aucune). */
+  contactEmail: string;
   /** true si la page est trop pauvre en HTML (souvent rendu par JavaScript). */
   thin: boolean;
 }
@@ -63,6 +65,77 @@ export function htmlToText(html: string): string {
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,24}/gi;
+const EMAIL_BLOCKED_DOMAIN =
+  /(?:^|\.)(?:example\.(?:com|org|net)|domain\.com|email\.com|votre-domaine\.[a-z]+|mondomaine\.[a-z]+|test\.com|localhost|sentry\.(?:io|dev)|wixpress\.com|googleapis\.com|gstatic\.com)$/i;
+const EMAIL_BLOCKED_LOCAL =
+  /^(?:noreply|no-reply|no_reply|donotreply|do-not-reply|mailer-daemon|postmaster|webmaster|abuse|privacy|dpo|unsubscribe|bounce|notifications?|alerts?)(?:[+._-].*)?$/i;
+const EMAIL_PLACEHOLDER_LOCAL =
+  /^(?:nom|prenom|prénom|votre|votrenom|your|yourname|name|email|e-mail|adresse|user|username|utilisateur|john\.doe|johndoe|jane\.doe|firstname|lastname|xxx)(?:[._+-].*)?$/i;
+const EMAIL_STRONG_CONTEXT =
+  /(candidature|postuler|postulez|envoyer|adresser|transmettre|recrutement|recruteur|ressources humaines|\brh\b|apply|application|resume|résumé|recruitment|recruiter|\bhr\b|hiring|vacanc|offre d['’]emploi)/i;
+const EMAIL_GENERIC_CONTEXT = /\bcontact\b/i;
+const EMAIL_LOCAL_HINT =
+  /(?:^|[._+-])(?:rh|hr|recrut[a-z]*|recruit[a-z]*|career[s]?|carriere[s]?|jobs?|emplois?|candidat[a-z]*|apply|talent|people|personnel)(?:[._+-]|$)/i;
+const EMAIL_ASSET_EXTENSION = /\.(?:png|jpe?g|gif|webp|svg|ico|css|js|map|woff2?|ttf|eot|pdf|docx?|xlsx?|zip)$/i;
+
+/**
+ * Retrouve l'adresse e-mail de candidature la plus probable dans un texte d'annonce.
+ * Ignore les adresses techniques (noreply, exemples, fichiers d'images) et privilégie
+ * celles placées près de « candidature », « postuler », « recrutement » ou « contact ».
+ */
+export function extractContactEmail(text: string): string {
+  const source = (text ?? "").slice(0, 200_000);
+  const candidates = new Map<string, number>();
+  for (const match of source.matchAll(EMAIL_PATTERN)) {
+    const raw = match[0].replace(/^[._%+-]+|[._%+-]+$/g, "");
+    if (!raw || raw.length > 160) continue;
+    const lower = raw.toLowerCase();
+    if (EMAIL_ASSET_EXTENSION.test(lower)) continue;
+    const at = lower.lastIndexOf("@");
+    if (at <= 0) continue;
+    const local = lower.slice(0, at);
+    const domain = lower.slice(at + 1);
+    if (!domain.includes(".")) continue;
+    if (EMAIL_BLOCKED_DOMAIN.test(domain)) continue;
+    if (EMAIL_BLOCKED_LOCAL.test(local)) continue;
+    if (EMAIL_PLACEHOLDER_LOCAL.test(local)) continue;
+    const start = Math.max(0, (match.index ?? 0) - 160);
+    const end = Math.min(source.length, (match.index ?? 0) + lower.length + 160);
+    const context = source.slice(start, end);
+    let score = 1;
+    if (EMAIL_STRONG_CONTEXT.test(context)) score += 4;
+    else if (EMAIL_GENERIC_CONTEXT.test(context)) score += 2;
+    if (EMAIL_LOCAL_HINT.test(local)) score += 3;
+    if (/[a-z]+\.[a-z]+/.test(local)) score += 0.5;
+    // Léger avantage aux adresses présentes plusieurs fois (en-tête + pied de l'annonce).
+    const previous = candidates.get(lower);
+    if (previous === undefined) candidates.set(lower, score);
+    else candidates.set(lower, previous + 0.25);
+  }
+  let best = "";
+  let bestScore = 0;
+  for (const [email, score] of candidates) {
+    if (score > bestScore) {
+      best = email;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** Adresses présentes dans les liens mailto: d'une page (souvent invisibles dans le texte). */
+function mailtoAddresses(html: string): string {
+  const values = [...html.matchAll(/mailto:([^"'?>\s]+)/gi)].map((match) => {
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
+  });
+  return values.join(" ");
 }
 
 /** Signes d'une page « coque » : navigation/session sans contenu d'offre. */
@@ -229,6 +302,7 @@ export function extractOfferFromHtml(html: string, pageUrl: string): ImportedOff
     company: company.slice(0, 120),
     location: location.slice(0, 180),
     description,
+    contactEmail: extractContactEmail(`${description}\n${mailtoAddresses(clean)}`),
     thin: description.length < 400 || looksLikeShell(description),
   };
 }
@@ -299,6 +373,7 @@ export function parseReaderOutput(text: string, pageUrl: string): ImportedOffer 
     company: company.slice(0, 120),
     location: location.trim().slice(0, 180),
     description,
+    contactEmail: extractContactEmail(`${content}\n${mailtoAddresses(limited)}`),
     thin: description.length < 200,
   };
 }
@@ -312,9 +387,10 @@ export function buildOfferPdfMessages(): Array<{ role: string; content: string }
         "Tu extrais le texte d'une offre d'emploi reçue en PDF pour AUBAINE JOB.\n" +
         "Règles strictes :\n" +
         "- Transcris fidèlement l'annonce : missions, compétences, profil, conditions, dates limites.\n" +
+        "- Recopie dans contactEmail l'adresse e-mail de candidature ou de contact si elle figure dans le document, sinon laisse une chaîne vide.\n" +
         "- N'invente rien et n'ajoute aucun commentaire.\n" +
         "- Réponds uniquement avec un JSON valide : " +
-        "{\"title\":\"\",\"company\":\"\",\"description\":\"\"}.",
+        "{\"title\":\"\",\"company\":\"\",\"description\":\"\",\"contactEmail\":\"\"}.",
     },
     {
       role: "user",
@@ -333,8 +409,9 @@ export function buildOfferTextMessages(text: string): Array<{ role: string; cont
         "Règles strictes :\n" +
         "- N'invente aucune information : laisse une chaîne vide si le texte ne la contient pas.\n" +
         "- Ne modifie pas le sens de l'annonce et n'ajoute aucun commentaire.\n" +
+        "- Recopie dans contactEmail l'adresse e-mail de candidature ou de contact si elle figure dans le texte, sinon laisse une chaîne vide.\n" +
         "- Réponds uniquement avec un JSON valide : " +
-        '{"title":"","company":"","location":"","url":"","description":"","contractType":"","workMode":"","salary":"","source":""}.',
+        '{"title":"","company":"","location":"","url":"","description":"","contractType":"","workMode":"","salary":"","source":"","contactEmail":""}.',
     },
     {
       role: "user",
@@ -353,6 +430,7 @@ export interface ParsedOfferText {
   workMode: string;
   salary: string;
   source: string;
+  contactEmail: string;
 }
 
 /** Nettoie la réponse IA sans fabriquer de donnée absente du texte source. */
@@ -371,13 +449,14 @@ export function parseOfferTextExtraction(raw: unknown): ParsedOfferText | null {
     workMode: clean(source.workMode, 120),
     salary: clean(source.salary, 160),
     source: clean(source.source, 160),
+    contactEmail: extractContactEmail(clean(source.contactEmail, 160)) || extractContactEmail(clean(source.description, 20_000)),
   };
   if (!parsed.title && !parsed.company && !parsed.description) return null;
   return parsed;
 }
 
 /** Valide et nettoie la réponse d'extraction PDF. */
-export function parseOfferExtraction(raw: unknown): { title: string; company: string; description: string } | null {
+export function parseOfferExtraction(raw: unknown): { title: string; company: string; description: string; contactEmail: string } | null {
   if (!raw || typeof raw !== "object") return null;
   const source = raw as Record<string, unknown>;
   const clean = (value: unknown, max: number) =>
@@ -386,5 +465,6 @@ export function parseOfferExtraction(raw: unknown): { title: string; company: st
   const company = clean(source.company, 120);
   const description = clean(source.description, MAX_DESCRIPTION);
   if (!description && !title) return null;
-  return { title, company, description };
+  const contactEmail = extractContactEmail(clean(source.contactEmail, 160)) || extractContactEmail(description);
+  return { title, company, description, contactEmail };
 }

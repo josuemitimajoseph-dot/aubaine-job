@@ -1,0 +1,35 @@
+name: Veille emplois RDC
+
+on:
+  schedule:
+    # Deux passages par jour (06h00 et 18h00 UTC) ; les IP GitHub ne sont pas bloquées comme celles de Cloudflare.
+    - cron: "0 6,18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: veille-rdc
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Collecter les offres et produire l'export AUBAINE JOB
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collecter les offres (ReliefWeb, Emploi.cd, Humanitaires Jobs)
+        run: node scripts/veille-collect.mjs --out veille-rdc.json
+      - name: Publier l'export importable dans AUBAINE JOB
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: veille-rdc-${{ github.run_number }}
+          path: veille-rdc.json
+          if-no-files-found: warn
+          retention-days: 30

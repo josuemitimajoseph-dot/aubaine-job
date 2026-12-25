@@ -35,6 +35,7 @@ import {
 import {
   buildOfferPdfMessages,
   buildOfferTextMessages,
+  extractContactEmail,
   extractOfferFromHtml,
   jinaUrl,
   parseOfferExtraction,
@@ -821,7 +822,8 @@ async function handleParseOfferText(request: Request, env: Env): Promise<Respons
   if (!parsed) {
     return json({ error: "L’IA n’a pas pu structurer cette annonce. Vérifiez le texte ou réessayez." }, 502);
   }
-  return json({ ...parsed, provider: generated.provider, model: generated.model });
+  const contactEmail = parsed.contactEmail || extractContactEmail(text);
+  return json({ ...parsed, contactEmail, provider: generated.provider, model: generated.model });
 }
 
 async function handleRequest(request: Request, env: Env): Promise<Response> {

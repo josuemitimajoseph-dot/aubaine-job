@@ -1,4 +1,3 @@
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import type { ApplicationRecord, CvAdaptation, CvDocument, MasterProfile } from "../types";
 
 export interface ApplicationDossier {
@@ -83,6 +82,8 @@ export async function createApplicationDossierDocx(dossier: ApplicationDossier):
   if (dossier.missing.length) {
     throw new Error(`Complétez le dossier avant l'export : ${dossier.missing.join(", ")}.`);
   }
+  // Chargé à la demande : la bibliothèque Word (~180 Ko) n’est téléchargée qu’au moment d’un export.
+  const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await import("docx");
   const lines = (value: string) => value.split(/\r?\n/).map((line) => line.trim())
     .filter(Boolean)
     .map((line) => new Paragraph({ children: [new TextRun(line)] }));

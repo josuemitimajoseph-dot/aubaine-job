@@ -183,6 +183,8 @@ export interface ImportedOfferResult {
   company: string;
   location?: string;
   description: string;
+  /** Adresse e-mail de candidature détectée dans l'annonce (facultative). */
+  contactEmail?: string;
   thin?: boolean;
   warning?: string;
 }

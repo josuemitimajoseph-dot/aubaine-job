@@ -1312,3 +1312,7 @@
 @media (max-width: 680px) {
   .pa-plans-4 { grid-template-columns: 1fr; }
 }
+
+/* Accessibilité : cibles tactiles d'au moins 36 px de haut. */
+.pa-currency button { min-height: 34px; }
+.pa-pathway-action { min-height: 36px; padding: 7px 0; }

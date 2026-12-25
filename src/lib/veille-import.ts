@@ -20,6 +20,8 @@ export interface VeilleExport {
 const ALLOWED_HOSTS = new Set([
   "reliefweb.int",
   "www.reliefweb.int",
+  "humanitairejobs.org",
+  "www.humanitairejobs.org",
   "emploi.cd",
   "www.emploi.cd",
   "linkedin.com",
