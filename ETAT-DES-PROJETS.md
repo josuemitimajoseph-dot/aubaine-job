@@ -51,7 +51,7 @@ Fiche de mémoire (aucun secret ici). Mise à jour : 23 décembre 2026.
 
 ## Dépôts GitHub (compte josuemitimajoseph-dot)
 
-- **23 décembre 2026 — préparation de la synchronisation AUBAINE JOB** : dépôt Git local initialisé dans `aubaine-job` sur `origin/main` (https://github.com/josuemitimajoseph-dot/aubaine-job, dernier commit distant `e678ebd` du 2 décembre). Commit local créé avec la version déployée (29 fichiers modifiés/ajoutés, `.gitignore` complété : `.wrangler/`, `supabase/.temp/`, `.dev.vars*`, ancien zip de déploiement). **Push restant à faire** : aucun identifiant Git n’est disponible en ligne de commande ; ouvrir GitHub Desktop → *Add existing repository* → dossier `aubaine-job` → *Push origin*, ou lancer `git push` depuis un terminal authentifié. Git portable utilisé : `C:\Users\Ir Jomjobin\AppData\Local\GitHubDesktop\app-4.0.1\resources\app\git\cmd\git.exe`.
+- **25 décembre 2026 — synchronisation GitHub AUBAINE JOB terminée** : dépôt local `aubaine-job` initialisé sur `origin/main` (https://github.com/josuemitimajoseph-dot/aubaine-job) et poussé via GitHub Desktop. Le commit `2306318` du 23 décembre (version déployée : recherche multi-sources, import fiabilisé, veille locale, brouillons d’e-mails, offres expirées) est en ligne sur `main` ; le dépôt public est désormais aligné sur la version déployée. `.gitignore` complété : `.wrangler/`, `supabase/.temp/`, `.dev.vars*`, ancien zip de déploiement. Git portable : `C:\Users\Ir Jomjobin\AppData\Local\GitHubDesktop\app-4.0.1\resources\app\git\cmd\git.exe`.
 
 | Projet | Dépôt |
 | --- | --- |
