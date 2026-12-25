@@ -626,9 +626,9 @@ async function handleEvaluate(request: Request, env: Env): Promise<Response> {
   const location = text(body.location, 120);
   const description = text(body.description, 1200);
   if (profile.length < 20 || !title) return json({ error: "Profil ou offre incomplet pour une évaluation fiable." }, 422);
-  let factors: Record<string, number | boolean | string> = {};
-  let disqualified = false;
-  let disqualifierReason = "";
+  const factors: Record<string, number | boolean | string> = {};
+  let disqualified: boolean;
+  let disqualifierReason: string;
   try {
     const generated = await generateText(env, [
       {

@@ -180,12 +180,12 @@ export function parseModelJson(raw: string): unknown {
 function normalizeDate(value: string): string {
   const trimmed = value.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  const full = trimmed.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  const full = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   if (full) {
     const [, day, month, year] = full;
     return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   }
-  const monthYear = trimmed.match(/^(\d{1,2})[\/-](\d{4})$/);
+  const monthYear = trimmed.match(/^(\d{1,2})[/-](\d{4})$/);
   if (monthYear) {
     const [, month, year] = monthYear;
     return `${year}-${month.padStart(2, "0")}-01`;

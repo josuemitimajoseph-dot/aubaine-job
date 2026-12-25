@@ -21,7 +21,8 @@ Toutes les évolutions notables de l’application web AUBAINE JOB (hors extensi
 
 ### Qualité et outillage
 - Scripts `npm run check:chunks` (vérifie que `docx` et `jszip` restent en import différé) et `npm run release:extension` (reconstruit `public/aubaine-job-extension.zip` sans les tests).
-- Workflow GitHub Actions : `tsc -b`, `vitest`, `build`, `check:chunks`, puis déploiement Cloudflare optionnel et contrôle `/api/health`.
+- ESLint 10 + typescript-eslint (`npm run lint`, 0 erreur) et contrôle de production `npm run smoke:live` (santé, asset JS, CSP et en-têtes, guide, manifeste, endpoints protégés en 401).
+- Workflow GitHub Actions : `eslint`, `tsc -b`, `vitest`, `build`, `check:chunks`, puis déploiement Cloudflare optionnel et `smoke:live`.
 - Version applicative centralisée (`src/lib/app-version.ts`) et affichée dans les paramètres.
 
 ## [1.1.0] — décembre 2026
