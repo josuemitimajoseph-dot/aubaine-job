@@ -2,6 +2,27 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.3.0] — 26 décembre 2026
+
+### Accessibilité
+- Contrastes des textes, accents et badges relevés au niveau WCAG AA (4,5:1) dans l’application et dans **Aubaine Talent** ; étoiles de notation exposées avec `role="img"`.
+- Lien d’évitement **Aller au contenu principal**, navigation clavier des sections avec `aria-current`, menu mobile complet et absence de débordement horizontal sur petit écran.
+- Audit automatisé axe-core (WCAG A/AA) sur les onze sections : **0 violation**.
+
+### Internationalisation
+- Socle i18n français/anglais (`src/lib/i18n.ts`) : navigation, en-tête, messages système, titres et descriptions des sections, page **Vue d’ensemble** et Boussole de carrière.
+- Sélecteur de langue dans **Paramètres**, préférence conservée dans le navigateur et attribut `<html lang>` mis à jour ; dates formatées selon la langue choisie. Le contenu détaillé des autres pages reste traduit progressivement.
+
+### Qualité et tests
+- Suite **Playwright** de bout en bout (8 tests) : parcours des onze sections et pages différées, ajout d’offre et refus des doublons, import de veille sans envoi, lien d’évitement et clavier, export HTML, menu mobile, changement de langue persistant, audit axe.
+- Couverture V8 avec seuils de non-régression relevés à **85 % statements / 75 % branches / 85 % functions / 88 % lines** ; **226 tests** unitaires (30 fichiers), dont les modules `repository`, `report`, `ats-export`, `job-discovery`, `auto-pilot`, `i18n` et `cv-import`.
+- CI GitHub Actions complétée : `eslint`, `tsc -b`, `test:coverage`, `build`, `check:chunks`, installation de Chromium puis `e2e`.
+
+### Architecture et maintenabilité
+- `src/App.tsx` ramené d’environ 3 944 à environ 640 lignes : pages et composants extraits dans `src/pages/` et `src/components/ui.tsx`, logique de dossier dans `src/lib/application-record.ts`.
+- Correction du titre de l’éditeur de dossier : `blankApplication()` utilise un horodatage unique, ce qui rend déterministe l’affichage « Ajouter une offre ».
+- Version applicative portée à **1.3.0**.
+
 ## [1.2.0] — 25 décembre 2026
 
 ### Sécurité

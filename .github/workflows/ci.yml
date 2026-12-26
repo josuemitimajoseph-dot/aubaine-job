@@ -26,9 +26,13 @@ jobs:
       - run: npm ci
       - run: npx eslint .
       - run: npx tsc -b
-      - run: npx vitest run
+      - run: npm run test:coverage
       - run: npm run build
       - run: npm run check:chunks
+      - name: Installer Chromium pour les tests de bout en bout
+        run: npx playwright install --with-deps chromium
+      - name: Parcours navigateur et accessibilité (Playwright + axe)
+        run: npm run e2e
 
   deploy:
     name: Déploiement Cloudflare (si le secret est configuré)

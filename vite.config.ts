@@ -21,5 +21,19 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    include: ["src/**/*.test.ts", "worker/**/*.test.ts", "extension/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html", "lcov"],
+      reportsDirectory: "coverage",
+      // Seuils de non-régression : les tests unitaires couvrent la logique métier
+      // (src/lib) et le Worker ; les parcours d'interface sont couverts par Playwright.
+      thresholds: {
+        statements: 85,
+        branches: 75,
+        functions: 85,
+        lines: 88,
+      },
+    },
   },
 });

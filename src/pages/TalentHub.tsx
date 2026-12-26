@@ -812,7 +812,7 @@ export function TalentHubPage({ onNavigate }: { onNavigate: (section: AppSection
         <div className="pa-quotes">
           {TESTIMONIALS.map((quote) => (
             <blockquote key={quote.name} className="pa-quote">
-              <div className="pa-stars" aria-label="4,5 sur 5">{Array.from({ length: 5 }).map((_, index) => <Star key={index} size={13} fill="currentColor" />)}</div>
+              <div className="pa-stars" role="img" aria-label="4,5 sur 5">{Array.from({ length: 5 }).map((_, index) => <Star key={index} size={13} fill="currentColor" />)}</div>
               <p>« {quote.quote} »</p>
               <footer><span className="pa-avatar">{quote.initials}</span><div><strong>{quote.name}</strong><span>{quote.role}</span></div></footer>
             </blockquote>

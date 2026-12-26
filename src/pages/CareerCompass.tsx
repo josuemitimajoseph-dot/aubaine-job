@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "../lib/i18n";
 import {
   ArrowRight,
   BadgeCheck,
@@ -253,6 +254,7 @@ export function CareerCompassPage({
   onSavePreferences: (next: SearchPreferences) => void | Promise<void>;
   onNavigate: (section: AppSection) => void;
 }) {
+  const { t } = useI18n();
   const [form, setForm] = useState<CompassForm>(() => loadForm(preferences));
   const [saved, setSaved] = useState(false);
 
@@ -390,14 +392,11 @@ export function CareerCompassPage({
     <div className="cc-page">
       <div className="page-heading">
         <div>
-          <div className="pa-kicker"><Compass size={14} /> INNOVATION AUBAINE JOB</div>
-          <h1>Boussole de carrière</h1>
-          <p>
-            Ne cherchez plus au hasard : mesurez votre préparation réelle, voyez les compétences qui manquent,
-            situez votre salaire et obtenez un plan de 90 jours relié à vos candidatures.
-          </p>
+          <div className="pa-kicker"><Compass size={14} /> {t("compass.kicker")}</div>
+          <h1>{t("compass.title")}</h1>
+          <p>{t("compass.description")}</p>
         </div>
-        <button className="button button-outline" onClick={exportPlan}><Download size={16} /> Exporter le plan</button>
+        <button className="button button-outline" onClick={exportPlan}><Download size={16} /> {t("compass.export")}</button>
       </div>
 
       <div className="cc-layout">

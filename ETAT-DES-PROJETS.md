@@ -1,6 +1,6 @@
 # État des projets AUBAINE
 
-Fiche de mémoire (aucun secret ici). Mise à jour : 25 décembre 2026.
+Fiche de mémoire (aucun secret ici). Mise à jour : 26 décembre 2026.
 
 ## Nouveautés AUBAINE JOB (décembre 2026)
 
@@ -21,6 +21,7 @@ Fiche de mémoire (aucun secret ici). Mise à jour : 25 décembre 2026.
 - **25 décembre 2026 (sécurité, quota durable, performance, CI)** : en-têtes de sécurité ajoutés sur tout le site et l’API (`worker/security.ts` + `public/_headers` : CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS) ; quota d’utilisation IA rendu durable via un namespace KV Cloudflare (`RATE_LIMIT_KV`, binding `6d3089f3…`), avec repli en mémoire si KV indisponible ; découpage du bundle en chunks `vendor-react`, `vendor-supabase`, `vendor-docx`, `vendor-jszip`, `vendor-icons` (chunk applicatif ramené de ~1 003 Ko à ~252 Ko) ; workflow CI GitHub Actions (`.github/workflows/ci.yml` : `tsc -b`, `vitest`, `build`, déploiement Cloudflare optionnel si les secrets `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` sont configurés). `tsc -b` OK, **159 tests** verts, build OK, Worker déployé (version `7fe9a83d`). Contrôle navigateur : 11 sections chargées sans erreur console sous CSP.
 - **25 décembre 2026 (e-mails de contact, chargement différé, version 1.2.0, veille automatique)** : extraction automatique de l’adresse e-mail de candidature à l’import d’une offre (lien, PDF, texte collé) via `extractContactEmail` (filtre des adresses techniques, des exemples et des fichiers d’images, liens `mailto:` inclus), avec préremplissage et champ **Contact recruteur** dans « Ajouter une offre » et le formulaire complet. Chargement différé de **Boussole carrière** et **Aubaine Talent** (`React.lazy` + `Suspense`, CSS associée) : chunk applicatif ramené à ~197 Ko et CSS principal à ~56 Ko. Accessibilité : libellé de la zone de collage du CV, cibles tactiles d’au moins 34–36 px dans Aubaine Talent. Version applicative centralisée (`src/lib/app-version.ts`, `1.2.0`) affichée dans Paramètres, `CHANGELOG.md` créé. Veille automatique : workflow `.github/workflows/veille.yml` (2 passages/jour + lancement manuel) et `scripts/veille-collect.mjs` qui lit Humanitaires Jobs, ReliefWeb et Emploi.cd, note les offres selon le profil Data/DHIS2/MEAL et publie un export `aubaine-veille-emploi/v1` en artifact importable dans AUBAINE JOB ; hôte `humanitairejobs.org` ajouté aux sources autorisées de l’import de veille. `tsc -b` OK, **165 tests** verts, build OK, `check:chunks` OK, Worker déployé (version `edabe651`, asset `assets/index-CvsYG53l.js`). Contrôle navigateur : 11 sections sans erreur console, chunks Boussole/Talent chargés à la demande, `aria-label` CV et cibles tactiles conformes, mention `AUBAINE JOB v1.2.0` visible.
 - **25 décembre 2026 (qualité et supervision)** : ESLint 10 + typescript-eslint configurés (`eslint.config.js`, `npm run lint` : 0 erreur ; corrections mineures dans `worker/ai.ts` et `worker/index.ts`), étape `eslint` ajoutée à la CI GitHub Actions. Script `npm run smoke:live` (`scripts/smoke-live.mjs`) : 14 contrôles de production (santé, page d’accueil, asset JS, CSP et en-têtes de sécurité, guide, manifeste PWA, refus 401 des endpoints protégés) intégré à la CI après déploiement. `eslint` OK, `tsc -b` OK, **165 tests** verts, build OK, `check:chunks` OK, `smoke:live` 14/14 OK, Worker redéployé (version `063c3280`).
+- **26 décembre 2026 (accessibilité, E2E, couverture, i18n, découpage — version 1.3.0)** : contrastes portés au niveau WCAG AA (4,5:1) dans l’application et **Aubaine Talent**, étoiles de notation avec `role="img"`, lien d’évitement, navigation clavier, menu mobile sans débordement horizontal et audit axe-core à **0 violation** sur les onze sections. Suite **Playwright** de 8 tests (parcours et pages différées, ajout d’offre et anti-doublon, import de veille sans envoi, lien d’évitement et clavier, export HTML, mobile, langue persistante, axe) intégrée à la CI avec `eslint`, `tsc -b`, `test:coverage`, `build` et `check:chunks`. Couverture V8 : **89,05 % statements / 81,53 % branches / 90,32 % functions / 91,93 % lines** (seuils 85/75/85/88), **226 tests** unitaires (30 fichiers) dont les modules `repository`, `report`, `ats-export`, `job-discovery`, `auto-pilot`, `i18n` et `cv-import`. Socle i18n français/anglais (`src/lib/i18n.ts`) avec sélecteur dans **Paramètres**, persistance locale, `<html lang>` et dates localisées ; contenu détaillé des autres pages à traduire progressivement. `src/App.tsx` ramené d’environ 3 944 à environ 640 lignes (pages et composants extraits dans `src/pages/` et `src/components/ui.tsx`, logique de dossier dans `src/lib/application-record.ts`) ; correction du titre de l’éditeur de dossier via un horodatage unique dans `blankApplication()`. `eslint` OK, `tsc -b` OK, `test:coverage` OK, build OK, `check:chunks` OK, E2E 8/8 OK, `smoke:live` 14/14 OK, Worker redéployé (version `cf9e3d4b`, asset `assets/index-Cy8fXeyP.js`).
 
 ## Corrections AUBAINE JOB (13 décembre 2026)
 
@@ -53,7 +54,7 @@ Fiche de mémoire (aucun secret ici). Mise à jour : 25 décembre 2026.
 | Aubaine du Kivu | https://aubaine-medicament.pages.dev | en ligne (200) |
 | Aubaine Service Pro | https://aubaine-service-pro.pages.dev | en ligne (200) |
 | Aubaine Ciné+ | https://aubaine-cine-plus.pages.dev · API https://aubaine-cine-plus-api.josuemitimajoseph.workers.dev | en ligne (200), `/api/health` OK |
-| AUBAINE JOB | https://aubaine-job.josuemitimajoseph.workers.dev | en ligne (200), version `063c3280` |
+| AUBAINE JOB | https://aubaine-job.josuemitimajoseph.workers.dev | en ligne (200), version `cf9e3d4b` |
 
 ## Dépôts GitHub (compte josuemitimajoseph-dot)
 
@@ -81,10 +82,14 @@ Fiche de mémoire (aucun secret ici). Mise à jour : 25 décembre 2026.
 ## Commandes AUBAINE JOB
 
 ```powershell
+npx.cmd eslint .
 npx.cmd tsc -b
-npx.cmd vitest run
+npm.cmd run test:coverage
 npm.cmd run build
+npm.cmd run check:chunks
+npm.cmd run e2e
 npx.cmd wrangler deploy
+npm.cmd run smoke:live
 ```
 
 ## Commandes AUBAINE SCHOOL
