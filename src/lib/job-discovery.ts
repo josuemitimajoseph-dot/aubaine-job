@@ -1,4 +1,5 @@
 import type { ApplicationRecord, MasterProfile, SearchPreferences } from "../types";
+import { buildProfileSignals, matchJobToProfile, type MatchableJob, type ProfileForMatching } from "./job-match";
 import { supabase } from "./supabase";
 
 export interface DiscoveredJob {
@@ -12,6 +13,9 @@ export interface DiscoveredJob {
   relevance: number;
   matchingTerms: string[];
   source: string;
+  /** Toujours vrai pour les offres renvoyées par la recherche approfondie. */
+  profileMatched?: boolean;
+  profileReasons?: string[];
 }
 
 export interface DiscoveryResult {
@@ -21,6 +25,42 @@ export interface DiscoveryResult {
   feedsAvailable: number;
   feedsRequested: number;
   searchedAt: string;
+  /** Requêtes et sources réellement utilisées pour ce candidat. */
+  queries?: string[];
+  /** Offres analysées avant filtrage par le profil. */
+  totalFound?: number;
+  /** Offres écartées parce qu’elles ne correspondent pas au profil. */
+  excluded?: number;
+  organizationOffers?: number;
+}
+
+/** Champs du profil maître utiles à la correspondance, sans aucune coordonnée. */
+export function profileForMatching(
+  profile: MasterProfile,
+  preferences: Pick<SearchPreferences, "targetTitles" | "sectors"> = { targetTitles: "", sectors: "" },
+): ProfileForMatching {
+  return {
+    targetTitles: preferences.targetTitles,
+    sectors: preferences.sectors,
+    headline: profile.headline,
+    summary: profile.summary,
+    skills: profile.skills,
+    experience: profile.experience,
+    education: profile.education,
+    certifications: profile.certifications,
+    languages: profile.languages,
+    achievements: profile.achievements,
+  };
+}
+
+/** Vérifie côté navigateur qu’une offre reste bien liée au profil avant tout ajout groupé. */
+export function jobMatchesProfile(
+  job: Pick<DiscoveredJob, "title" | "organization" | "location" | "summary"> | MatchableJob,
+  profile: MasterProfile,
+  preferences: Pick<SearchPreferences, "targetTitles" | "sectors"> = { targetTitles: "", sectors: "" },
+): boolean {
+  const signals = buildProfileSignals(profileForMatching(profile, preferences));
+  return matchJobToProfile(signals, job).relevant;
 }
 
 const DRC_CITIES = new Set([
@@ -80,11 +120,22 @@ export async function discoverJobs(profile: MasterProfile, preferences: SearchPr
   const profileText = [profile.headline, profile.summary, profile.skills, profile.experience, profile.education, profile.languages]
     .filter(Boolean).join("\n").slice(0, 1800);
   if (profileText.trim().length < 10) throw new Error("Complétez votre profil maître ou importez un CV avant de chercher.");
+  const fields = profileForMatching(profile);
+  const profileFields: ProfileForMatching = {
+    headline: (fields.headline ?? "").slice(0, 140),
+    summary: (fields.summary ?? "").slice(0, 700),
+    skills: (fields.skills ?? "").slice(0, 500),
+    experience: (fields.experience ?? "").slice(0, 900),
+    education: (fields.education ?? "").slice(0, 400),
+    certifications: (fields.certifications ?? "").slice(0, 250),
+    languages: (fields.languages ?? "").slice(0, 200),
+    achievements: (fields.achievements ?? "").slice(0, 200),
+  };
   const response = await fetch("/api/jobs/discover", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${data.session.access_token}` },
     body: JSON.stringify({
-      profile: profileText,
+      profileFields,
       targetTitles: preferences.targetTitles,
       sectors: preferences.sectors,
       locations: preferences.locations,

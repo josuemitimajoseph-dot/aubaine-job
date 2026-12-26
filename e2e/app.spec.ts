@@ -9,6 +9,7 @@ const sections = [
   { nav: "Mes candidatures", heading: "Candidatures" },
   { nav: "Profil maître", heading: "Profil Maître" },
   { nav: "Recherche", heading: "Recherche" },
+  { nav: "Organisations & communautés", heading: "Organisations & communautés" },
   { nav: "Préparation", heading: "Préparation" },
   { nav: "Rapports", heading: "Rapports" },
   { nav: "Paramètres", heading: "Paramètres" },
@@ -56,7 +57,7 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
   expect(loadedAfter.some((name) => /TalentHub/.test(name))).toBe(true);
 
   await page.locator("nav.main-nav button", { hasText: "Paramètres" }).click();
-  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.3.0");
+  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.4.0");
   await expect(page.locator(".connection-card")).toContainText("Enregistré sur cet appareil");
   expect(errors).toEqual([]);
 });
@@ -93,9 +94,11 @@ test("ajout d’une offre, refus des doublons et persistance locale", async ({ p
   expect(errors).toEqual([]);
 });
 
-test("import d’un export de veille sans envoi de candidature", async ({ page }) => {
+test("import d’un export de veille filtré par le profil, sans envoi de candidature", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/");
+
+  // Un profil sans aucun rapport avec les offres de la veille : rien n’est ajouté.
   await page.locator("nav.main-nav button", { hasText: "Recherche" }).click();
   const veilleFile = JSON.stringify({
     format: "aubaine-veille-emploi/v1",
@@ -109,6 +112,14 @@ test("import d’un export de veille sans envoi de candidature", async ({ page }
         discoveredAt: "2026-12-25T06:00:00.000Z",
       },
       {
+        title: "Chauffeur poids lourd (Goma)",
+        url: "https://humanitairejobs.org/fr/offre/rw-4242875-chauffeur-poids-lourd/",
+        source: "Humanitaires Jobs",
+        location: "Goma, RDC",
+        points: 6,
+        discoveredAt: "2026-12-25T06:00:00.000Z",
+      },
+      {
         title: "Offre d’un domaine non autorisé",
         url: "https://exemple.invalid/offre",
         source: "Inconnu",
@@ -118,17 +129,98 @@ test("import d’un export de veille sans envoi de candidature", async ({ page }
       },
     ],
   });
-  await page.getByLabel("Fichier d’export de la veille locale").setInputFiles({
+  const veilleInput = page.getByLabel("Fichier d’export de la veille locale");
+  await veilleInput.setInputFiles({
+    name: "veille-rdc.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(veilleFile, "utf8"),
+  });
+  // Le profil de démonstration ne correspond à aucune offre : aucune fiche créée, message explicite.
+  await expect(page.locator("p.backup-note")).toContainText("hors profil");
+  await expect(page.locator("p.backup-note")).toContainText("Aucune candidature envoyée");
+
+  // Profil correspondant au poste SIG : seule l’offre en rapport est retenue.
+  await page.locator("nav.main-nav button", { hasText: "Profil maître" }).click();
+  await page.getByLabel("Titre professionnel").fill("Expert SIG / Cartographie");
+  await page.getByLabel("Compétences vérifiées").fill("SIG, cartographie, tableaux de bord");
+  await page.getByRole("button", { name: "Enregistrer mon profil" }).click();
+  await expect(page.locator("main")).toContainText("Profil enregistré");
+
+  await page.locator("nav.main-nav button", { hasText: "Recherche" }).click();
+  await veilleInput.setInputFiles({
     name: "veille-rdc.json",
     mimeType: "application/json",
     buffer: Buffer.from(veilleFile, "utf8"),
   });
   await expect(page.locator("p.backup-note")).toContainText("1 offre de la veille locale enregistrée pour relecture");
+  await expect(page.locator("p.backup-note")).toContainText("1 offre hors profil ignorée");
   await expect(page.locator("p.backup-note")).toContainText("Aucune candidature envoyée");
 
   await page.locator("nav.main-nav button", { hasText: "Mes candidatures" }).click();
   await expect(page.locator("main")).toContainText("Expert SIG / Cartographie (RD Congo)");
+  await expect(page.locator("main")).not.toContainText("Chauffeur poids lourd");
   await expect(page.locator("main")).not.toContainText("domaine non autorisé");
+  expect(errors).toEqual([]);
+});
+
+test("organisations : publication locale et ajout au suivi seulement si le profil correspond", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/");
+  await page.locator("nav.main-nav button", { hasText: "Organisations & communautés" }).click();
+  await expect(page.locator("main h1")).toContainText("Organisations & communautés");
+
+  // Profil correspondant au poste publié ci-dessous.
+  await page.locator("nav.main-nav button", { hasText: "Profil maître" }).click();
+  await page.getByLabel("Titre professionnel").fill("Data Manager DHIS2");
+  await page.getByLabel("Compétences vérifiées").fill("DHIS2, Power BI, SQL");
+  await page.getByRole("button", { name: "Enregistrer mon profil" }).click();
+  await expect(page.locator("main")).toContainText("Profil enregistré");
+
+  await page.locator("nav.main-nav button", { hasText: "Organisations & communautés" }).click();
+  await page.getByRole("button", { name: "Publier une offre" }).click();
+  const publishOffer = async (title: string, organization: string, description: string) => {
+    await page.getByLabel("Intitulé du poste").fill(title);
+    await page.getByLabel(/^Organisation/).fill(organization);
+    await page.getByLabel("Type d’organisation").selectOption("company");
+    await page.getByLabel("Ville et pays").fill("Kinshasa, RDC");
+    await page.getByLabel("Secteur (optionnel)").fill("Santé");
+    await page.getByLabel("Date limite (optionnel)").fill("2027-06-30");
+    await page.getByLabel("Lien de candidature (optionnel)").fill("https://exemple-entreprise.cd/carrieres");
+    await page.getByLabel("Description du poste").fill(description);
+    await page.getByRole("button", { name: "Publier l’offre", exact: true }).click();
+  };
+
+  await publishOffer(
+    "Chauffeur poids lourd",
+    "Transport Kinshasa SARL",
+    "Conduite et livraison de marchandises pour les clients de l’entreprise.",
+  );
+  await expect(page.locator(".organization-notice")).toContainText("Offre enregistrée dans ce navigateur");
+  const chauffeur = page.locator("article.organization-offer", { hasText: "Chauffeur poids lourd" });
+  await expect(chauffeur).toBeVisible();
+  await expect(chauffeur).toContainText("Hors profil : non ajoutée à votre suivi");
+  await expect(chauffeur.getByRole("button", { name: "Enregistrer et préparer" })).toHaveCount(0);
+
+  await publishOffer(
+    "Data Manager DHIS2",
+    "ONG Santé Plus",
+    "Gestion des données de santé avec DHIS2, tableaux de bord Power BI et requêtes SQL.",
+  );
+  const dataOffer = page.locator("article.organization-offer", { hasText: "Data Manager DHIS2" });
+  await expect(dataOffer).toContainText("Correspond à votre profil");
+  await dataOffer.getByRole("button", { name: "Enregistrer et préparer" }).click();
+  await expect(page.locator("main h1")).toContainText("Préparation");
+
+  await page.locator("nav.main-nav button", { hasText: "Mes candidatures" }).click();
+  await expect(page.locator("main")).toContainText("Data Manager DHIS2");
+  await expect(page.locator("main")).toContainText("ONG Santé Plus");
+  await expect(page.locator("main")).not.toContainText("Chauffeur poids lourd");
+
+  // L’offre locale est conservée dans ce navigateur et peut être supprimée par son auteur.
+  await page.locator("nav.main-nav button", { hasText: "Organisations & communautés" }).click();
+  const ownOffer = page.locator("article.organization-offer", { hasText: "Chauffeur poids lourd" });
+  await ownOffer.getByRole("button", { name: "Supprimer" }).click();
+  await expect(page.locator("main")).not.toContainText("Chauffeur poids lourd");
   expect(errors).toEqual([]);
 });
 
@@ -212,7 +304,7 @@ test("changement de langue FR/EN persistant après rechargement", async ({ page 
   expect(errors).toEqual([]);
 });
 
-test("accessibilité WCAG A/AA sur les onze sections", async ({ page }) => {
+test("accessibilité WCAG A/AA sur les douze sections", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
   await expect(page.locator("main h1")).toContainText("Bonjour.");

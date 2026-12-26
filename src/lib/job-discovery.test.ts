@@ -4,6 +4,7 @@ import {
   discoverJobs,
   discoveredJobToApplication,
   isJobInRegion,
+  jobMatchesProfile,
   type DiscoveredJob,
   type DiscoveryResult,
 } from "./job-discovery";
@@ -61,6 +62,24 @@ describe("isJobInRegion", () => {
   it("gère les localisations vides ou trop courtes", () => {
     expect(isJobInRegion(job(""), "")).toBe(false);
     expect(isJobInRegion(job("Kinshasa"), "Kinshasa, RDC")).toBe(true);
+  });
+});
+
+describe("jobMatchesProfile", () => {
+  const preferences = { targetTitles: "Data Manager", sectors: "Santé" };
+
+  it("retient une offre liée au profil et écarte une offre hors profil", () => {
+    expect(jobMatchesProfile({
+      title: "Data Manager DHIS2", organization: "ONG", location: "Goma", summary: "Tableaux de bord Power BI",
+    }, profile, preferences)).toBe(true);
+    expect(jobMatchesProfile({
+      title: "Chauffeur poids lourd", organization: "Transport SARL", location: "Goma", summary: "Conduite et livraison",
+    }, profile, preferences)).toBe(false);
+  });
+
+  it("écarte toute offre sans signal exploitable dans le profil", () => {
+    expect(jobMatchesProfile({ title: "Data Manager" }, EMPTY_PROFILE, { targetTitles: "", sectors: "" })).toBe(false);
+    expect(jobMatchesProfile({ title: "Assistant logistique" }, { ...EMPTY_PROFILE, skills: "Excel" })).toBe(false);
   });
 });
 
@@ -154,8 +173,13 @@ describe("discoverJobs", () => {
     expect(body.sectors).toBe("Santé");
     expect(body.locations).toBe("Bukavu, RDC");
     expect(body.recencyDays).toBe(14);
-    expect(String(body.profile).length).toBeLessThanOrEqual(1800);
-    expect(String(body.profile)).not.toContain("email");
+    const fields = body.profileFields as Record<string, unknown>;
+    expect(fields.headline).toBe("Data Manager");
+    expect(fields.summary).toBe("x".repeat(700));
+    expect(fields.skills).toBe("DHIS2, Power BI, SQL");
+    expect(body.profile).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain("email");
+    expect(JSON.stringify(body)).not.toContain("@");
   });
 
   it("remonte le message d’erreur du Worker", async () => {

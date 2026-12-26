@@ -1,3 +1,14 @@
+import {
+  buildProfileSignals,
+  keywords,
+  matchJobToProfile,
+  matchTerms,
+  normalizeText,
+  type ProfileForMatching,
+} from "../src/lib/job-match";
+
+export { keywords };
+
 export interface FeedJob {
   title: string;
   url: string;
@@ -144,7 +155,7 @@ export function parseEmploiCdSearchPage(html: string): FeedJob[] {
   });
 }
 
-function humanitaireJobsFromJsonLd(html: string): FeedJob[] {
+function humanitaireJobsFromJsonLd(html: string, defaultLocation: string): FeedJob[] {
   const scripts = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1]);
   for (const script of scripts) {
     if (!/ItemList/i.test(script)) continue;
@@ -164,7 +175,7 @@ function humanitaireJobsFromJsonLd(html: string): FeedJob[] {
             title: parts.join(" – ").slice(0, 180),
             url: item.url,
             organization: organization.slice(0, 120),
-            location: "RD Congo",
+            location: defaultLocation,
             publishedAt: "",
             closingAt: "",
             summary: "",
@@ -181,8 +192,8 @@ function humanitaireJobsFromJsonLd(html: string): FeedJob[] {
   return [];
 }
 
-/** Page pays Humanitaires Jobs : articles d’offres actives en RD Congo. */
-export function parseHumanitaireJobsPage(html: string): FeedJob[] {
+/** Page pays Humanitaires Jobs : articles d’offres actives dans le pays demandé. */
+export function parseHumanitaireJobsPage(html: string, defaultLocation = "RD Congo"): FeedJob[] {
   const articles = html.match(/<article class="job"[\s\S]*?<\/article>/gi) ?? [];
   const jobs = articles.flatMap((article) => {
     const href = article.match(/href="(\/fr\/offre\/[^"]+)"/i)?.[1] ?? "";
@@ -194,7 +205,7 @@ export function parseHumanitaireJobsPage(html: string): FeedJob[] {
       title,
       url: `https://humanitairejobs.org${href}`,
       organization,
-      location: "RD Congo",
+      location: defaultLocation,
       publishedAt: article.match(/data-posted="(\d{4}-\d{2}-\d{2})"/i)?.[1] ?? "",
       closingAt: "",
       summary: tags.slice(0, 900),
@@ -204,79 +215,53 @@ export function parseHumanitaireJobsPage(html: string): FeedJob[] {
   });
   const unique = [...new Map(jobs.map((job) => [job.url, job])).values()];
   if (unique.length) return unique;
-  return humanitaireJobsFromJsonLd(html);
+  return humanitaireJobsFromJsonLd(html, defaultLocation);
 }
 
-const STOPWORDS = new Set("de des les le la du et en au aux pour sur avec dans une un the and for from plus que qui par chez votre notre cette these this your job emploi rd congo democratic republic congo".split(" "));
-
-/** Équivalents bilingues utiles pour comparer un profil francophone à des offres en anglais. */
-const SYNONYMS: Record<string, string[]> = {
-  informatique: ["informatique", "informat", "it", "tic", "digital", "numerique", "data", "donnees", "information", "systeme", "systems"],
-  information: ["information", "informatique", "data", "donnees", "it"],
-  donnees: ["donnees", "data", "database", "base", "bi", "dashboard", "analytics"],
-  data: ["data", "donnees", "database", "bi", "dashboard", "analytics"],
-  assistant: ["assistant", "assistante", "assister", "support", "technicien", "helpdesk", "officer"],
-  assister: ["assister", "assistant", "support", "helpdesk"],
-  sante: ["sante", "health", "medical", "medecin", "epidemiolog", "clinique"],
-  health: ["health", "sante", "medical"],
-  logistique: ["logistique", "logistics", "supply", "achat", "procurement"],
-  finance: ["finance", "financier", "comptable", "accounting", "budget"],
-  ressources: ["ressources", "human", "rh", "hr", "people"],
-  projet: ["projet", "project", "programme", "program", "coordination"],
-  suivi: ["suivi", "monitoring", "evaluation", "me", "mel"],
-  communication: ["communication", "media", "social", "plaidoyer"],
-  securite: ["securite", "security", "safety"],
-  administration: ["administration", "administratif", "admin", "gestion"],
-  gestion: ["gestion", "management", "manager", "administration"],
-  developpement: ["developpement", "development", "developpeur", "developer"],
+export type RankedFeedJob = FeedJob & {
+  relevance: number;
+  matchingTerms: string[];
+  keywordHits: number;
+  locationMatch: boolean;
+  profileMatched: boolean;
+  profileReasons: string[];
 };
 
-export function keywords(value: string): string[] {
-  return [...new Set(value.toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .match(/[\p{L}\p{N}]{3,}/gu)?.filter((token) => !STOPWORDS.has(token)) ?? [])].slice(0, 45);
-}
-
-/** Vrai si un terme du profil ou de la recherche correspond au texte de l’offre. */
-function termMatches(term: string, haystack: string, haystackTerms: Set<string>): boolean {
-  if (haystackTerms.has(term) || haystack.includes(term)) return true;
-  const variants = SYNONYMS[term] ?? [];
-  if (variants.some((variant) => variant !== term && (haystackTerms.has(variant) || haystack.includes(variant)))) return true;
-  if (term.length >= 6) {
-    const stem = term.slice(0, 6);
-    for (const candidate of haystackTerms) {
-      if (candidate.length >= 6 && candidate.slice(0, 6) === stem) return true;
-    }
-  }
-  return false;
-}
-
+/**
+ * Classe les offres selon le profil réel. `profileFields` permet au Worker de
+ * transmettre des champs structurés (compétences, expérience, titre) ; à défaut,
+ * `profileText` et `searchText` sont utilisés comme avant.
+ */
 export function rankFeedJobs(
   jobs: FeedJob[],
   profileText: string,
   searchText: string,
   locations = "",
-): Array<FeedJob & { relevance: number; matchingTerms: string[]; keywordHits: number; locationMatch: boolean }> {
-  const profileTerms = keywords(profileText);
-  const searchTerms = keywords(searchText);
-  const locationTerms = [...keywords(locations), ...(drcRequested(locations) ? ["congo", "rdc"] : [])];
+  profileFields: ProfileForMatching = {},
+): RankedFeedJob[] {
+  const signals = buildProfileSignals({ summary: profileText, targetTitles: searchText, ...profileFields });
+  const hasSignals = signals.titleTerms.length > 0 || signals.skillTerms.length > 0 || signals.experienceTerms.length > 0 || signals.sectorTerms.length > 0;
+  const locationTerms = [...new Set([...keywords(locations), ...(drcRequested(locations) ? ["congo", "rdc"] : [])])];
   return jobs.map((job) => {
-    const haystack = `${job.title} ${job.organization} ${job.location} ${job.summary}`.toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const titleHaystack = `${job.title} ${job.organization}`.toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const titleTerms = new Set(keywords(`${job.title} ${job.organization}`));
-    const haystackTerms = new Set(keywords(haystack));
-    const matchedSearch = searchTerms.filter((term) => termMatches(term, haystack, haystackTerms));
-    const matchedProfile = profileTerms.filter((term) => termMatches(term, haystack, haystackTerms));
-    const titleMatches = [...new Set([...matchedSearch, ...matchedProfile])].filter((term) => termMatches(term, titleHaystack, titleTerms));
-    const keywordHits = new Set([...matchedSearch, ...matchedProfile]).size;
-    const normalizedLocation = `${job.location} ${job.title}`.toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const match = matchJobToProfile(signals, job);
+    const normalizedLocation = normalizeText(`${job.location} ${job.title}`);
     const matchedLocationTerms = locationTerms.filter((term) => normalizedLocation.includes(term));
     const locationMatch = matchedLocationTerms.length > 0;
+    const keywordHits = new Set([
+      ...match.titleMatches, ...match.skillMatches, ...match.experienceMatches, ...match.sectorMatches,
+    ]).size;
     return {
       ...job,
       keywordHits,
       locationMatch,
-      relevance: Math.min(100, titleMatches.length * 18 + matchedSearch.length * 12 + matchedProfile.length * 5 + (locationMatch ? 45 : 0)),
-      matchingTerms: [...new Set([...matchedSearch, ...matchedProfile, ...matchedLocationTerms])].slice(0, 6),
+      profileMatched: match.relevant,
+      profileReasons: match.reasons,
+      relevance: hasSignals ? match.score : (locationMatch ? 45 : 0),
+      matchingTerms: [...new Set([...matchTerms(match), ...matchedLocationTerms])].slice(0, 8),
     };
-  }).sort((a, b) => Number(b.locationMatch) - Number(a.locationMatch) || b.keywordHits - a.keywordHits || b.relevance - a.relevance || b.publishedAt.localeCompare(a.publishedAt));
+  }).sort((a, b) => Number(b.profileMatched) - Number(a.profileMatched)
+    || Number(b.locationMatch) - Number(a.locationMatch)
+    || b.relevance - a.relevance
+    || b.keywordHits - a.keywordHits
+    || b.publishedAt.localeCompare(a.publishedAt));
 }

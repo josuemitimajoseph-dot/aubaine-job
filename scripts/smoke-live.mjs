@@ -57,6 +57,20 @@ try {
   check("/api/jobs/discover refusé sans session (401)", discovery.status === 401, `HTTP ${discovery.status}`);
   const parseText = await get("/api/offers/parse-text", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   check("/api/offers/parse-text refusé sans session (401)", parseText.status === 401, `HTTP ${parseText.status}`);
+
+  const publicOffers = await get("/api/org/offers");
+  const publicBody = await publicOffers.json().catch(() => null);
+  check(
+    "/api/org/offers lisible publiquement (200)",
+    publicOffers.status === 200 && Array.isArray(publicBody?.offers),
+    `HTTP ${publicOffers.status}`,
+  );
+  const publishOffer = await get("/api/org/offers", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  check("/api/org/offers publication refusée sans session (401)", publishOffer.status === 401, `HTTP ${publishOffer.status}`);
 } catch (error) {
   check("Exécution du contrôle", false, error instanceof Error ? error.message : String(error));
 }

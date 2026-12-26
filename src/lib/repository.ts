@@ -78,6 +78,17 @@ export function persistLocalWorkspace(workspace: LocalWorkspace): void {
   localStorage.setItem(LOCAL_KEY, JSON.stringify(workspace));
 }
 
+/** Espace vierge, non persisté : utilisé pour l’accès invité sans compte. */
+export function createBlankWorkspace(): WorkspaceState {
+  return {
+    profile: { ...EMPTY_PROFILE },
+    preferences: { ...DEFAULT_PREFERENCES },
+    applications: [],
+    cvDocuments: [],
+    cvAdaptations: [],
+  };
+}
+
 function profileFromRow(row: Record<string, unknown> | null): MasterProfile {
   if (!row) return EMPTY_PROFILE;
   return {

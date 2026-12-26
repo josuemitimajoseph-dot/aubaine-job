@@ -11,11 +11,14 @@ export interface AutoPilotSettings {
   minRelevance: number;
 }
 
+/** Seuil minimal : le pilotage automatique n’ajoute que des offres au profil réellement correspondant. */
+export const MIN_AUTO_RELEVANCE = 45;
+
 export const DEFAULT_AUTO_PILOT: AutoPilotSettings = {
   enabled: true,
   lastRunAt: "",
   maxOffers: 3,
-  minRelevance: 15,
+  minRelevance: MIN_AUTO_RELEVANCE,
 };
 
 export function loadAutoPilot(): AutoPilotSettings {
@@ -28,7 +31,9 @@ export function loadAutoPilot(): AutoPilotSettings {
       enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : DEFAULT_AUTO_PILOT.enabled,
       lastRunAt: typeof parsed.lastRunAt === "string" ? parsed.lastRunAt : "",
       maxOffers: Number.isInteger(parsed.maxOffers) ? Math.min(10, Math.max(1, parsed.maxOffers as number)) : DEFAULT_AUTO_PILOT.maxOffers,
-      minRelevance: Number.isInteger(parsed.minRelevance) ? Math.min(80, Math.max(0, parsed.minRelevance as number)) : DEFAULT_AUTO_PILOT.minRelevance,
+      minRelevance: Number.isInteger(parsed.minRelevance)
+        ? Math.min(80, Math.max(MIN_AUTO_RELEVANCE, parsed.minRelevance as number))
+        : DEFAULT_AUTO_PILOT.minRelevance,
     };
   } catch {
     return DEFAULT_AUTO_PILOT;
@@ -77,9 +82,13 @@ function isDuplicate(job: DiscoveredJob, applications: ApplicationRecord[]): boo
   );
 }
 
-/** Sélectionne uniquement des offres déjà classées comme pertinentes, sans jamais les envoyer. */
+/**
+ * Sélectionne uniquement des offres marquées comme liées au profil et au-dessus
+ * du seuil de pertinence, sans jamais les envoyer ni modifier l’offre.
+ */
 export function pickAutoJobs(jobs: DiscoveredJob[], applications: ApplicationRecord[], settings: AutoPilotSettings): DiscoveredJob[] {
+  const threshold = Math.max(MIN_AUTO_RELEVANCE, settings.minRelevance);
   return jobs
-    .filter((job) => job.relevance >= settings.minRelevance && !isDuplicate(job, applications))
+    .filter((job) => job.profileMatched !== false && job.relevance >= threshold && !isDuplicate(job, applications))
     .slice(0, settings.maxOffers);
 }

@@ -2,6 +2,24 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.4.0] — 26 décembre 2026
+
+### Recherche approfondie, strictement liée au profil
+- Nouveau moteur de correspondance partagé (`src/lib/job-match.ts`) entre le navigateur et le Worker : une offre n’est retenue que si elle partage un poste ciblé distinctif, une compétence explicite ou plusieurs éléments d’expérience. La localisation seule et les mots de rôle génériques ne suffisent jamais ; les synonymes français/anglais restent pris en compte, avec une comparaison par mots entiers pour éviter les faux positifs.
+- Planificateur de recherche propre à chaque candidat (`src/lib/search-plan.ts`) : postes ciblés, compétences, secteur et pays servent à construire les requêtes ReliefWeb, la page pays et les domaines Humanitaires Jobs, les recherches Emploi.cd, puis les offres des organisations AUBAINE.
+- `/api/jobs/discover` reçoit un profil structuré sans aucune coordonnée, renvoie les requêtes effectuées, le nombre d’offres analysées et écartées, et ne conserve que les annonces réellement en rapport avec le profil (30 au maximum). Sans profil exploitable, la réponse est 422 avec un message explicite.
+- Veille locale, import groupé par région, offres des organisations et veille automatique n’ajoutent plus aucune offre hors profil ; le seuil minimal de la veille automatique est fixé à 45/100.
+
+### Ouvert aux entreprises et à toutes les communautés
+- Nouvelle section **Organisations & communautés** : publication gratuite d’offres par les entreprises, ONG, associations, écoles, coopératives et communautés, lecture publique, import dans le suivi candidat uniquement si le profil correspond, suppression par l’auteur. Aucune candidature n’est envoyée automatiquement.
+- Endpoints `/api/org/offers` (GET public, POST authentifié) et `/api/org/offers/:id` (DELETE authentifié, réservé au propriétaire), stockage dans le KV Cloudflare existant, validation des champs, plafond de 20 offres par compte et suppression de l’identifiant du propriétaire dans les réponses publiques.
+- Inscription avec choix du rôle (candidat, entreprise, communauté), accès invité **Découvrir sans compte** (données de l’espace en mémoire, sans écriture dans le stockage local) et possibilité de créer un compte à tout moment.
+
+### Qualité
+- **293 tests** unitaires (37 fichiers), dont `job-match`, `search-plan`, `org-offers`, `organizations`, `account-role`, `org-store` et les endpoints des offres et de la découverte ; couverture V8 **90,52 % statements / 83,21 % branches / 92,28 % functions / 93,33 % lines** (seuils 85/75/85/88).
+- Suite Playwright portée à **9 tests** (veille filtrée par le profil, publication et ajout conditionnel d’une offre d’organisation) et audit axe-core à **0 violation** sur les douze sections.
+- `smoke:live` enrichi : **16 contrôles**, dont la lecture publique de `/api/org/offers` et le refus 401 de publication sans session. Version applicative portée à **1.4.0**.
+
 ## [1.3.0] — 26 décembre 2026
 
 ### Accessibilité

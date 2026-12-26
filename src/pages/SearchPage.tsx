@@ -4,7 +4,8 @@ import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, CircleHelp, Search, Set
 import { type AppSection, type ApplicationRecord, type MasterProfile, type SearchPreferences } from "../types";
 
 import { HUMANITARIAN_JOB_PORTALS, isManualSearchDisabled, PUBLIC_JOB_PORTALS, UN_JOB_PORTALS } from "../lib/search-links";
-import { discoverJobs, discoveredJobToApplication, isJobInRegion, type DiscoveryResult, type DiscoveredJob } from "../lib/job-discovery";
+import { discoverJobs, discoveredJobToApplication, isJobInRegion, jobMatchesProfile, profileForMatching, type DiscoveryResult, type DiscoveredJob } from "../lib/job-discovery";
+import { hasUsableProfileSignals } from "../lib/job-match";
 
 import { parseVeilleExport, veilleOfferToApplication } from "../lib/veille-import";
 import { findDuplicateOffer, isAlreadyApplied } from "../lib/offer-duplicate";
@@ -48,6 +49,11 @@ export function SearchPage({
     contractTypes: ["full_time", "part_time", "contract", "internship"],
     sourceChannels: ["published", "spontaneous", "contacts", "visibility"],
   }));
+  // Même exigence que la recherche approfondie : un profil maître renseigné (10 caractères)
+  // et au moins un signal exploitable pour la correspondance.
+  const profileContent = [profile.headline, profile.summary, profile.skills, profile.experience, profile.education, profile.languages]
+    .join(" ").trim().length >= 10;
+  const profileReady = profileContent && hasUsableProfileSignals(profileForMatching(profile, form));
   const searchTerms = [form.targetTitles, form.sectors].map((value) => value.trim()).filter(Boolean).join(" ");
   const location = form.locations.split(/[,;\n]/).map((value) => value.trim()).find(Boolean) ?? "";
   const jobQuery = [searchTerms, location, "emploi"].filter(Boolean).join(" ");
@@ -98,8 +104,15 @@ export function SearchPage({
       setImportingUrl("");
     }
   };
-  const regionJobs = discovery ? discovery.jobs.filter((job) => isJobInRegion(job, form.locations)) : [];
+  // Double contrôle côté navigateur : la région ne suffit jamais, le profil reste prioritaire.
+  const regionJobs = discovery
+    ? discovery.jobs.filter((job) => isJobInRegion(job, form.locations) && jobMatchesProfile(job, profile, form))
+    : [];
   const importRegionJobs = async () => {
+    if (!profileReady) {
+      setRegionMessage("Complétez d’abord votre profil maître pour enregistrer des offres.");
+      return;
+    }
     setImportingUrl("region");
     setDiscoveryError("");
     setRegionMessage("");
@@ -124,18 +137,29 @@ export function SearchPage({
     setImportingUrl("veille");
     try {
       const offers = parseVeilleExport(await file.text());
+      if (!profileReady) {
+        setVeilleMessage("Complétez d’abord votre profil maître (poste ciblé, compétences ou expérience) : aucune offre hors profil n’est ajoutée. Aucune candidature envoyée.");
+        return;
+      }
       let count = 0;
       let deja = 0;
-      for (const offer of offers.slice(0, 20)) {
-        const duplicate = findDuplicateOffer(applications, veilleOfferToApplication(offer));
+      let horsProfil = 0;
+      for (const offer of offers.slice(0, 50)) {
+        const record = veilleOfferToApplication(offer);
+        // Le titre et la localisation de la veille ne sont retenus que s’ils correspondent au profil.
+        if (!jobMatchesProfile({ title: offer.title, organization: "", location: offer.location, summary: "" }, profile, form)) {
+          horsProfil += 1;
+          continue;
+        }
+        const duplicate = findDuplicateOffer(applications, record);
         if (duplicate) {
           if (isAlreadyApplied(duplicate)) deja += 1;
           continue;
         }
-        await onImport(veilleOfferToApplication(offer));
+        await onImport(record);
         count += 1;
       }
-      setVeilleMessage(`${count} offre${count === 1 ? "" : "s"} de la veille locale enregistrée${count === 1 ? "" : "s"} pour relecture${deja ? ` · ${deja} déjà postulée${deja === 1 ? "" : "s"} ignorée${deja === 1 ? "" : "s"}` : ""}. Aucune candidature envoyée.`);
+      setVeilleMessage(`${count} offre${count === 1 ? "" : "s"} de la veille locale enregistrée${count === 1 ? "" : "s"} pour relecture${horsProfil ? ` · ${horsProfil} offre${horsProfil === 1 ? "" : "s"} hors profil ignorée${horsProfil === 1 ? "" : "s"}` : ""}${deja ? ` · ${deja} déjà postulée${deja === 1 ? "" : "s"} ignorée${deja === 1 ? "" : "s"}` : ""}. Aucune candidature envoyée.`);
     } catch (failure) {
       setVeilleMessage(failure instanceof Error ? failure.message : "Import de la veille impossible.");
     } finally {
@@ -164,30 +188,48 @@ export function SearchPage({
       <form className="search-settings" onSubmit={(event) => void submit(event)}>
         <div className="search-settings-main">
           <section className="form-section">
-            <div className="form-section-heading"><div><h2>Offres proposées selon votre profil</h2><p>Recherche à la demande sur plusieurs sources publiques : ReliefWeb et Humanitaires Jobs (RD Congo). Emploi.cd est proposé en lien direct lorsque sa lecture automatique est bloquée.</p></div><Sparkles size={19} /></div>
-            <p className="discovery-intro">Le logiciel interroge ces sources avec vos critères, puis classe les offres selon le profil maître et votre pays. Vos coordonnées ne sont jamais transmises aux sites. Le classement est indicatif : vérifiez l’annonce complète, sa date limite et vos qualifications avant toute candidature.</p>
+            <div className="form-section-heading"><div><h2>Offres proposées selon votre profil</h2><p>Recherche approfondie propre à chaque candidat : ReliefWeb, Humanitaires Jobs (page pays, domaines et métiers), Emploi.cd et offres des organisations et communautés AUBAINE. Emploi.cd reste proposé en lien direct lorsque sa lecture automatique est bloquée.</p></div><Sparkles size={19} /></div>
+            <p className="discovery-intro">Le logiciel construit des requêtes à partir de vos postes ciblés, compétences, secteur et pays, puis n’affiche que les offres réellement en rapport avec votre profil : la localisation seule ne suffit jamais. Vos coordonnées ne sont jamais transmises aux sites. Vérifiez toujours l’annonce complète, sa date limite et vos qualifications avant toute candidature.</p>
+            {!profileReady && <p className="search-hint" role="note"><CircleHelp size={15} /> Ajoutez un poste ciblé, vos compétences ou une expérience dans votre profil maître pour lancer la recherche approfondie et n’importer que les offres qui vous correspondent.</p>}
             <button type="button" className="button button-primary" disabled={discoveryBusy || importingUrl !== ""} onClick={() => void searchAutomatically()}>{discoveryBusy ? "Recherche en cours…" : "Chercher des offres adaptées"}</button>
             {discoveryError && <p className="inline-error" role="alert">{discoveryError}</p>}
             {discovery && (
               <div className="discovery-results" aria-live="polite">
-                <h3>{discovery.jobs.length} offre{discovery.jobs.length === 1 ? "" : "s"} repérée{discovery.jobs.length === 1 ? "" : "s"}</h3>
-                <p>{discovery.source} · {discovery.method} · {discovery.feedsAvailable}/{discovery.feedsRequested} sources disponibles. Cette sélection ne couvre pas tous les sites ni toutes les offres.</p>
+                <h3>{discovery.jobs.length} offre{discovery.jobs.length === 1 ? "" : "s"} {discovery.jobs.length === 1 ? "correspond" : "correspondent"} à votre profil</h3>
+                <p>
+                  {discovery.source} · {discovery.method} · {discovery.feedsAvailable}/{discovery.feedsRequested} sources disponibles
+                  {typeof discovery.totalFound === "number" ? ` · ${discovery.totalFound} offre${discovery.totalFound === 1 ? "" : "s"} analysée${discovery.totalFound === 1 ? "" : "s"}` : ""}
+                  {typeof discovery.excluded === "number" ? ` · ${discovery.excluded} écartée${discovery.excluded === 1 ? "" : "s"} car hors profil` : ""}
+                  {discovery.organizationOffers ? ` · dont ${discovery.organizationOffers} offre${discovery.organizationOffers === 1 ? "" : "s"} d’organisations AUBAINE` : ""}. Cette sélection ne couvre pas tous les sites ni toutes les offres.
+                </p>
+                {discovery.queries && discovery.queries.length > 0 && (
+                  <p className="discovery-queries"><strong>Recherches effectuées pour votre profil :</strong> {discovery.queries.join(" · ")}</p>
+                )}
                 {regionJobs.length > 0 && (
                   <div className="discovery-region">
                     <button type="button" className="button button-primary" disabled={importingUrl !== ""} onClick={() => void importRegionJobs()}>
-                      {importingUrl === "region" ? "Enregistrement…" : `Enregistrer les ${regionJobs.length} offres de ${form.locations.split(/[,;\n]/)[0] || "votre région"}`}
+                      {importingUrl === "region" ? "Enregistrement…" : `Enregistrer les ${regionJobs.length} offre${regionJobs.length === 1 ? "" : "s"} de ${form.locations.split(/[,;\n]/)[0] || "votre région"} qui correspondent à votre profil`}
                     </button>
                     {regionMessage && <span>{regionMessage}</span>}
                   </div>
                 )}
-                {!discovery.jobs.length && <p>Aucune annonce récente dans ces sources pour ces critères. Essayez les liens directs ci-dessous ou élargissez les critères.</p>}
+                {!discovery.jobs.length && (
+                  <div className="discovery-empty">
+                    <p>
+                      Aucune offre ne correspond actuellement à votre profil parmi les annonces analysées
+                      {typeof discovery.totalFound === "number" ? ` (${discovery.totalFound} analysée${discovery.totalFound === 1 ? "" : "s"}, ${discovery.excluded ?? 0} écartée${(discovery.excluded ?? 0) === 1 ? "" : "s"} car hors profil)` : ""}.
+                      Précisez vos compétences et votre poste ciblé, élargissez la période ou consultez les offres des organisations.
+                    </p>
+                    <button type="button" className="button button-outline" onClick={() => onNavigate("organizations")}>Voir les offres des organisations et communautés</button>
+                  </div>
+                )}
                 <div className="discovery-list">{discovery.jobs.map((job) => {
                   const duplicate = findDuplicateOffer(applications, discoveredJobToApplication(job));
                   const imported = Boolean(duplicate);
                   return <article className="discovery-job" key={job.url}>
                     <h4>{job.title}</h4>
                     <p><strong>{job.organization || "Organisation à vérifier"}</strong>{job.location ? ` · ${job.location}` : ""}</p>
-                    <p>Publié : {job.publishedAt || "à vérifier"} · Clôture : {job.closingAt || "à vérifier"} · Pertinence indicative : {job.relevance}/100 · Indices communs : {job.matchingTerms.length ? job.matchingTerms.join(", ") : "aucun terme trouvé"}</p>
+                    <p>Publié : {job.publishedAt || "à vérifier"} · Clôture : {job.closingAt || "à vérifier"} · Correspondance profil : {job.relevance}/100{job.profileReasons && job.profileReasons.length ? ` · ${job.profileReasons.join(" · ")}` : ""} · Indices communs : {job.matchingTerms.length ? job.matchingTerms.join(", ") : "aucun terme trouvé"}</p>
                     <p>{job.summary.slice(0, 280)}{job.summary.length > 280 ? "…" : ""}</p>
                     <div className="discovery-actions">
                       <a className="button button-outline" href={job.url} target="_blank" rel="noopener noreferrer">Lire l’offre sur {job.source} <ArrowRight size={14} /></a>
@@ -198,9 +240,10 @@ export function SearchPage({
               </div>
             )}
             <p className="discovery-caution">Aucune candidature n’est envoyée ici. La préparation par IA nécessite un CV importé et une relecture ; l’extension ne peut soumettre une offre qu’après votre accord explicite pour cette offre.</p>
+            <p className="discovery-intro">Entreprises, ONG, associations, écoles et communautés publient aussi leurs offres sur AUBAINE JOB. <button type="button" className="text-button" onClick={() => onNavigate("organizations")}>Voir les offres des organisations et communautés</button></p>
           </section>
           <section className="form-section">
-            <div className="form-section-heading"><div><h2>Veille locale AUBAINE</h2><p>Importez le fichier produit par AUBAINE VEILLE EMPLOI. Les offres sont enregistrées comme « à vérifier », sans envoi et sans coordonnées transmises.</p></div><ArrowDownToLine size={19} /></div>
+            <div className="form-section-heading"><div><h2>Veille locale AUBAINE</h2><p>Importez le fichier produit par AUBAINE VEILLE EMPLOI. Seules les offres en rapport avec votre profil sont enregistrées comme « à vérifier », sans envoi et sans coordonnées transmises. Complétez votre profil maître si aucune offre n’est retenue.</p></div><ArrowDownToLine size={19} /></div>
             <input
               type="file"
               accept="application/json,.json"

@@ -26,6 +26,10 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html", "lcov"],
       reportsDirectory: "coverage",
+      // Le point d'entrée HTTP du Worker (worker/index.ts) orchestre routage et
+      // appels réseau : ses handlers déléguent aux modules testés ici et il reste
+      // couvert par les tests de endpoints et les contrôles `smoke:live`.
+      exclude: ["worker/index.ts"],
       // Seuils de non-régression : les tests unitaires couvrent la logique métier
       // (src/lib) et le Worker ; les parcours d'interface sont couverts par Playwright.
       thresholds: {

@@ -33,8 +33,8 @@ class MemoryStorage {
 
 const job = (overrides: Partial<DiscoveredJob>): DiscoveredJob => ({
   title: "Chargé de projet", url: "https://reliefweb.int/job/1", organization: "ONG", location: "RDC",
-  publishedAt: "2026-11-22", closingAt: "2026-12-22", summary: "Description", relevance: 30,
-  matchingTerms: ["projet"], source: "ReliefWeb", ...overrides,
+  publishedAt: "2026-11-22", closingAt: "2026-12-22", summary: "Description", relevance: 60,
+  matchingTerms: ["projet"], source: "ReliefWeb", profileMatched: true, ...overrides,
 });
 
 describe("pilotage automatique sans envoi", () => {
@@ -77,13 +77,27 @@ describe("pilotage automatique sans envoi", () => {
   });
 
   it("respecte le seuil de pertinence et le nombre maximal personnalisés", () => {
-    const settings = { ...DEFAULT_AUTO_PILOT, minRelevance: 40, maxOffers: 1 };
+    const settings = { ...DEFAULT_AUTO_PILOT, minRelevance: 50, maxOffers: 1 };
     const jobs = [
-      job({ url: "https://exemple.cd/1", relevance: 39 }),
-      job({ url: "https://exemple.cd/2", relevance: 40 }),
+      job({ url: "https://exemple.cd/1", relevance: 49 }),
+      job({ url: "https://exemple.cd/2", relevance: 50 }),
       job({ url: "https://exemple.cd/3", relevance: 80 }),
     ];
     expect(pickAutoJobs(jobs, [], settings).map((item) => item.url)).toEqual(["https://exemple.cd/2"]);
+  });
+
+  it("n’ajoute jamais une offre hors profil ni sous le seuil minimal de 45", () => {
+    const settings = { ...DEFAULT_AUTO_PILOT, minRelevance: 10, maxOffers: 5 };
+    const jobs = [
+      job({ url: "https://exemple.cd/hors-profil", relevance: 95, profileMatched: false }),
+      job({ url: "https://exemple.cd/44", relevance: 44 }),
+      job({ url: "https://exemple.cd/45", relevance: 45 }),
+    ];
+    expect(pickAutoJobs(jobs, [], settings).map((item) => item.url)).toEqual(["https://exemple.cd/45"]);
+  });
+
+  it("expose un seuil par défaut aligné sur la correspondance profil", () => {
+    expect(DEFAULT_AUTO_PILOT.minRelevance).toBeGreaterThanOrEqual(45);
   });
 
   it("considère le pilotage dû si la dernière exécution est absente ou invalide", () => {
@@ -119,7 +133,7 @@ describe("stockage du pilotage automatique", () => {
       enabled: false,
       lastRunAt: "2026-12-25T08:00:00.000Z",
       maxOffers: 10,
-      minRelevance: 0,
+      minRelevance: 45,
     });
 
     storage.setItem("aubaine-job-auto-pilot-v1", JSON.stringify({ maxOffers: 0, minRelevance: 200 }));

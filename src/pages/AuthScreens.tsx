@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from "react";
-import { Building2, Compass, ShieldCheck, Sparkles } from "lucide-react";
+import { Building2, Compass, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ACCOUNT_ROLE_OPTIONS, type AccountRole } from "../lib/account-role";
 import { translateAuthError } from "../lib/auth-errors";
 import { supabase } from "../lib/supabase";
 
 export type AuthMode = "signin" | "signup" | "reset";
 
-export function AuthScreen({ error: initialError = "" }: { error?: string }) {
+export function AuthScreen({ error: initialError = "", onGuest }: { error?: string; onGuest?: () => void }) {
   const [mode, setMode] = useState<AuthMode>("signin");
+  const [role, setRole] = useState<AccountRole>("candidate");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,7 +59,7 @@ export function AuthScreen({ error: initialError = "" }: { error?: string }) {
       : await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: fullName.trim() }, emailRedirectTo: window.location.origin },
+          options: { data: { full_name: fullName.trim(), role }, emailRedirectTo: window.location.origin },
         });
     setBusy(false);
     if (result.error) {
@@ -100,9 +102,9 @@ export function AuthScreen({ error: initialError = "" }: { error?: string }) {
       ? "Créez votre espace."
       : "Réinitialisez votre mot de passe.";
   const subtitle = mode === "signin"
-    ? "Votre recherche d’emploi, organisée et protégée."
+    ? "Candidats, entreprises, ONG, écoles et communautés : retrouvez votre espace."
     : mode === "signup"
-      ? "Un compte personnel, isolé et protégé par Supabase."
+      ? "Gratuit et ouvert à tous : candidats, entreprises et toutes les communautés."
       : "Saisissez votre adresse e-mail pour recevoir un lien sécurisé.";
 
   return (
@@ -138,6 +140,23 @@ export function AuthScreen({ error: initialError = "" }: { error?: string }) {
             <span>Nom complet</span>
             <input autoComplete="name" required value={fullName} onChange={(event) => setFullName(event.target.value)} />
           </label>
+        )}
+        {mode === "signup" && (
+          <fieldset className="auth-roles">
+            <legend>Je crée mon compte comme</legend>
+            {ACCOUNT_ROLE_OPTIONS.map((option) => (
+              <label className={`auth-role ${role === option.value ? "auth-role-selected" : ""}`} key={option.value}>
+                <input
+                  type="radio"
+                  name="account-role"
+                  value={option.value}
+                  checked={role === option.value}
+                  onChange={() => setRole(option.value)}
+                />
+                <span><strong>{option.label}</strong><small>{option.description}</small></span>
+              </label>
+            ))}
+          </fieldset>
         )}
         <label className="field">
           <span>Adresse e-mail</span>
@@ -188,6 +207,14 @@ export function AuthScreen({ error: initialError = "" }: { error?: string }) {
               ? "Première visite ? Créer un compte"
               : "Déjà un compte ? Se connecter"}
         </button>
+        {onGuest && (
+          <div className="auth-guest">
+            <button type="button" className="button button-outline auth-guest-button" onClick={onGuest}>
+              Découvrir sans compte
+            </button>
+            <p>Accès libre aux offres des organisations et aux outils de découverte. La recherche approfondie et la publication en ligne nécessitent un compte gratuit.</p>
+          </div>
+        )}
         <p className="auth-privacy"><ShieldCheck size={15} /> Vos données restent isolées dans votre espace.</p>
         <p className="auth-contact">
           Besoin d’aide ? <a href="mailto:aubaineservice6@gmail.com">aubaineservice6@gmail.com</a>
@@ -202,11 +229,12 @@ export function AuthScreen({ error: initialError = "" }: { error?: string }) {
         <h2>Votre carrière ne se joue pas au hasard.</h2>
         <p>Un espace professionnel qui relie votre profil, vos candidatures et les décisions qui font réellement avancer votre parcours.</p>
         <ul>
-          <li><Compass size={18} /><div><strong>Boussole de carrière</strong><span>Score de préparation, compétences, salaire et plan 90 jours.</span></div></li>
+          <li><Compass size={18} /><div><strong>Recherche approfondie par profil</strong><span>Seules les offres en rapport avec le profil du candidat sont retenues.</span></div></li>
+          <li><Users size={18} /><div><strong>Entreprises & communautés</strong><span>ONG, associations, écoles, coopératives et entreprises publient leurs offres.</span></div></li>
           <li><Building2 size={18} /><div><strong>Aubaine Talent</strong><span>SIRH, présences, paie et marketplace de talents vérifiés.</span></div></li>
           <li><ShieldCheck size={18} /><div><strong>Vous gardez le contrôle</strong><span>Aucune candidature envoyée sans votre accord explicite.</span></div></li>
         </ul>
-        <div className="auth-story-foot">AUBAINE JOB · RDC & Afrique</div>
+        <div className="auth-story-foot">AUBAINE JOB · Ouvert aux talents, entreprises et communautés</div>
       </aside>
       </div>
     </div>

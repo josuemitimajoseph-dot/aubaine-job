@@ -10,6 +10,7 @@ import {
   FileText,
   Files,
   LayoutDashboard,
+  LogIn,
   LogOut,
   Menu,
   Search,
@@ -17,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserRound,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -33,6 +35,7 @@ import {
   deleteRemoteApplication,
   deleteRemoteCvAdaptation,
   deleteRemoteCvDocument,
+  createBlankWorkspace,
   getLocalWorkspace,
   loadRemoteWorkspace,
   persistLocalWorkspace,
@@ -56,7 +59,9 @@ import { AuthScreen, PasswordRecoveryScreen } from "./pages/AuthScreens";
 import { ApplicationsPage } from "./pages/ApplicationsPage";
 import { CvPage } from "./pages/CvPage";
 import { SearchPage } from "./pages/SearchPage";
+import { OrganizationsPage } from "./pages/OrganizationsPage";
 import { PreparationPage } from "./pages/PreparationPage";
+import { roleFromUser } from "./lib/account-role";
 import { localeIntlTag, useI18n, type MessageKey } from "./lib/i18n";
 
 // Pages lourdes chargées à la demande : elles ne sont téléchargées qu'à l'ouverture de leur section.
@@ -73,6 +78,7 @@ const navigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDas
   { id: "applications", labelKey: "nav.applications", icon: ClipboardList },
   { id: "profile", labelKey: "nav.profile", icon: UserRound },
   { id: "search", labelKey: "nav.search", icon: Search },
+  { id: "organizations", labelKey: "nav.organizations", icon: Users },
   { id: "preparation", labelKey: "nav.preparation", icon: FileText },
   { id: "reports", labelKey: "nav.reports", icon: CalendarDays },
   { id: "settings", labelKey: "nav.settings", icon: Settings2 },
@@ -95,6 +101,8 @@ function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState | null>(null);
   const [section, setSection] = useState<AppSection>("overview");
   const [isLocalMode] = useState(!supabase);
+  // Accès invité : découverte sans compte lorsque Supabase est configuré (données en mémoire uniquement).
+  const [guestMode, setGuestMode] = useState(false);
   const [isLoading, setIsLoading] = useState(Boolean(supabase));
   const [loadError, setLoadError] = useState("");
   const [authLinkError] = useState(() => {
@@ -109,6 +117,12 @@ function App() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [autoSettings, setAutoSettings] = useState<AutoPilotSettings>(() => loadAutoPilot());
   const autoRunning = useRef(false);
+  const isGuest = Boolean(supabase) && !user && guestMode;
+  const enterGuestMode = () => {
+    setGuestMode(true);
+    setSection("overview");
+    setWorkspace(createBlankWorkspace());
+  };
 
   useEffect(() => {
     const client = supabase;
@@ -138,6 +152,7 @@ function App() {
     const { data } = client.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
       setLoadError("");
+      if (session?.user) setGuestMode(false);
       if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
     });
     return () => {
@@ -212,7 +227,8 @@ function App() {
           ...current,
           applications: [updated, ...current.applications.filter((item) => item.id !== updated.id)],
         };
-        if (next) persistLocalWorkspace({ ...next, demoMode: next.applications.some((item) => item.isDemo) });
+        // L’espace invité reste en mémoire : il ne touche jamais aux données locales d’un autre utilisateur.
+        if (next && !isGuest) persistLocalWorkspace({ ...next, demoMode: next.applications.some((item) => item.isDemo) });
         return next;
       });
     }
@@ -393,9 +409,17 @@ function App() {
 
   const signOut = async () => {
     if (!supabase) return;
+    if (isGuest) {
+      setGuestMode(false);
+      setWorkspace(null);
+      setSection("overview");
+      setToast("Vous avez quitté l’accès invité.");
+      return;
+    }
     const { error } = await supabase.auth.signOut();
     if (error) setLoadError(`Déconnexion impossible : ${error.message}`);
     else {
+      setGuestMode(false);
       setWorkspace(null);
       setToast("Vous êtes déconnecté·e.");
     }
@@ -430,8 +454,8 @@ function App() {
       </div>
     );
   }
-  if (supabase && !user) {
-    return <AuthScreen error={loadError || authLinkError} />;
+  if (supabase && !user && !guestMode) {
+    return <AuthScreen error={loadError || authLinkError} onGuest={enterGuestMode} />;
   }
   if (!workspace) {
     return <div className="loading-screen" role="status">{t("shell.loadingWorkspace")}</div>;
@@ -477,6 +501,21 @@ function App() {
       onImport={handleSaveApplication}
       onNavigate={setSection}
     />,
+    organizations: (
+      <OrganizationsPage
+        profile={workspace.profile}
+        preferences={workspace.preferences}
+        applications={workspace.applications}
+        role={user ? roleFromUser(user) : "candidate"}
+        isGuest={isGuest}
+        onImport={handleSaveApplication}
+        onNavigate={setSection}
+        onSignIn={() => {
+          setGuestMode(false);
+          setWorkspace(null);
+        }}
+      />
+    ),
     preparation: (
       <PreparationPage
         applications={workspace.applications}
@@ -569,15 +608,20 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className={`connection-card ${isLocalMode ? "connection-local" : ""}`}>
+          <div className={`connection-card ${isLocalMode || isGuest ? "connection-local" : ""}`}>
             <span className="connection-dot" />
             <div>
-              <strong>{isLocalMode ? t("shell.localMode") : t("shell.secureSpace")}</strong>
-              <span>{isLocalMode ? t("shell.localDetail") : t("shell.secureDetail")}</span>
+              <strong>{isGuest ? t("shell.guestMode") : isLocalMode ? t("shell.localMode") : t("shell.secureSpace")}</strong>
+              <span>{isGuest ? t("shell.guestDetail") : isLocalMode ? t("shell.localDetail") : t("shell.secureDetail")}</span>
             </div>
             <ShieldCheck size={17} />
           </div>
-          {supabase && (
+          {isGuest && (
+            <button className="nav-link signout-link" onClick={() => void signOut()}>
+              <LogIn size={18} /><span>{t("shell.signIn")}</span>
+            </button>
+          )}
+          {supabase && !isGuest && (
             <button className="nav-link signout-link" onClick={() => void signOut()}>
               <LogOut size={18} /><span>{t("shell.signOut")}</span>
             </button>

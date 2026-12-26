@@ -4,6 +4,7 @@ export type AppSection =
   | "cvs"
   | "profile"
   | "search"
+  | "organizations"
   | "preparation"
   | "reports"
   | "settings"
