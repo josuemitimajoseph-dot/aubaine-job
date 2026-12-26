@@ -15,8 +15,13 @@ Toutes les évolutions notables de l’application web AUBAINE JOB (hors extensi
 
 ### Qualité et tests
 - Suite **Playwright** de bout en bout (8 tests) : parcours des onze sections et pages différées, ajout d’offre et refus des doublons, import de veille sans envoi, lien d’évitement et clavier, export HTML, menu mobile, changement de langue persistant, audit axe.
-- Couverture V8 avec seuils de non-régression relevés à **85 % statements / 75 % branches / 85 % functions / 88 % lines** ; **226 tests** unitaires (30 fichiers), dont les modules `repository`, `report`, `ats-export`, `job-discovery`, `auto-pilot`, `i18n` et `cv-import`.
+- Couverture V8 avec seuils de non-régression relevés à **85 % statements / 75 % branches / 85 % functions / 88 % lines** ; **227 tests** unitaires (30 fichiers), dont les modules `repository`, `report`, `ats-export`, `job-discovery`, `auto-pilot`, `i18n` et `cv-import`.
 - CI GitHub Actions complétée : `eslint`, `tsc -b`, `test:coverage`, `build`, `check:chunks`, installation de Chromium puis `e2e`.
+
+### Fonctionnalités, interface et SEO
+- Anti-doublon affiné : normalisation `RDC` / « République démocratique du Congo » et autorisation de plusieurs postes distincts sur une même page multi-offres.
+- Correctif d’affichage : `aubaine-talent.css` est importé globalement dans `src/main.tsx` pour que les cartes de **Vue d’ensemble** et le titre des tarifs soient correctement stylés avant l’ouverture de Boussole ou d’Aubaine Talent.
+- SEO : `public/robots.txt` autorise l’indexation (hors `/api/`) et déclare le sitemap, `public/sitemap.xml` ajouté, page d’accueil enrichie (canonical, JSON-LD `WebApplication`, Open Graph, deux balises de vérification Google).
 
 ### Architecture et maintenabilité
 - `src/App.tsx` ramené d’environ 3 944 à environ 640 lignes : pages et composants extraits dans `src/pages/` et `src/components/ui.tsx`, logique de dossier dans `src/lib/application-record.ts`.

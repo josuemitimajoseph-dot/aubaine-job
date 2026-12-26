@@ -12,6 +12,7 @@ export function normalizeOfferText(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("fr")
     .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\brdc\b/g, "republique democratique du congo")
     .trim()
     .replace(/\s+/g, " ");
 }
@@ -48,10 +49,16 @@ export function findDuplicateOffer(
   const role = normalizeOfferText(candidate.role || "");
   return applications.find((item) => {
     const sameUrl = Boolean(url) && canonicalOfferUrl(item.url) === url;
-    const samePair = Boolean(company && role)
-      && normalizeOfferText(item.company) === company
-      && normalizeOfferText(item.role) === role;
-    return sameUrl || samePair;
+    const itemCompany = normalizeOfferText(item.company);
+    const itemRole = normalizeOfferText(item.role);
+    const samePair = Boolean(company && role) && itemCompany === company && itemRole === role;
+    // Une même page peut annoncer plusieurs postes distincts (ex. 6 postes ARPS-RDC).
+    // Le lien seul ne suffit donc pas si le poste et l'organisation sont tous deux renseignés et différents.
+    const genericCompany = !itemCompany || /organisation a verifier|a verifier/i.test(itemCompany)
+      || !company || /organisation a verifier|a verifier/i.test(company);
+    const sameUrlSingleOffer = sameUrl && (genericCompany || !role || !itemRole || itemRole === role
+      || itemRole.includes(role) || role.includes(itemRole));
+    return samePair || sameUrlSingleOffer;
   }) ?? null;
 }
 

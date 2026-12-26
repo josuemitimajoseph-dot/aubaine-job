@@ -35,15 +35,24 @@ describe("détection des candidatures déjà envoyées", () => {
     expect(canonicalOfferUrl(base.url)).toBe("https://reliefweb.int/job/4241937/support-officer-drc-national");
     const duplicate = findDuplicateOffer([base], {
       url: "https://reliefweb.int/job/4241937/support-officer-drc-national?utm_source=autre#top",
-      company: "Autre organisation",
-      role: "Autre poste",
+      company: "Médecins du Monde",
+      role: "Coordinateur administratif (F/H) - République Démocratique du Congo",
     });
     expect(duplicate?.id).toBe("a1");
     expect(isAlreadyApplied(duplicate)).toBe(true);
   });
 
+  it("autorise plusieurs postes distincts sur une même annonce multi-offres", () => {
+    const multi = findDuplicateOffer([base], {
+      url: "https://reliefweb.int/job/4241937/support-officer-drc-national",
+      company: "ARPS-RDC",
+      role: "Superviseur(e) de ciblage",
+    });
+    expect(multi).toBeNull();
+  });
+
   it("reconnaît le même couple poste/entreprise avec accents ou ponctuation différents", () => {
-    expect(normalizeOfferText("Coordinateur administratif (F/H) - RDC")).toBe("coordinateur administratif f h rdc");
+    expect(normalizeOfferText("Coordinateur administratif (F/H) - RDC")).toBe("coordinateur administratif f h republique democratique du congo");
     const duplicate = findDuplicateOffer([base], {
       url: "",
       company: "medecins du monde",
