@@ -86,6 +86,7 @@ const CLOUDFLARE_MODELS = [
 
 const MAX_BODY_BYTES = 60_000;
 const MAX_CV_BODY_BYTES = 9 * 1024 * 1024;
+/** Limite horaire réservée aux actions anti-abus (import de lien, publication d'offres) : la génération IA est illimitée. */
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 60 * 60 * 1000;
 const SHORT_COOLDOWN_MS = 5 * 60 * 1000;
@@ -264,9 +265,6 @@ async function handleFill(request: Request, env: Env): Promise<Response> {
   if (!user) {
     return json({ error: "Session invalide ou expirée. Reconnectez-vous dans l’extension." }, 401);
   }
-  if (!(await rateLimit(env, user.id))) {
-    return json({ error: "Limite atteinte : patientez avant de relancer le remplissage." }, 429);
-  }
 
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) {
@@ -402,9 +400,6 @@ async function handleCv(request: Request, env: Env): Promise<Response> {
   if (!user) {
     return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
   }
-  if (!(await rateLimit(env, user.id))) {
-    return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
-  }
 
   const raw = await request.text();
   if (raw.length > MAX_CV_BODY_BYTES) {
@@ -509,7 +504,6 @@ async function handleCv(request: Request, env: Env): Promise<Response> {
 async function handleJobDiscovery(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Connectez-vous pour rechercher des offres selon votre profil." }, 401);
-  if (!(await rateLimit(env, user.id))) return json({ error: "Limite de recherches atteinte. Réessayez plus tard." }, 429);
   const raw = await request.text();
   if (raw.length > 9000) return json({ error: "Critères de recherche trop longs." }, 413);
   let body: Record<string, unknown>;
@@ -669,7 +663,6 @@ async function handleJobDiscovery(request: Request, env: Env): Promise<Response>
 async function handleEvaluate(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Connectez-vous pour évaluer les offres." }, 401);
-  if (!(await rateLimit(env, user.id))) return json({ error: "Limite d’évaluations atteinte. Réessayez plus tard." }, 429);
   const raw = await request.text();
   if (raw.length > 6000) return json({ error: "Données trop volumineuses." }, 413);
   let body: Record<string, unknown>;
@@ -820,9 +813,6 @@ async function handleImportUrl(request: Request, env: Env): Promise<Response> {
 async function handleExtractPdf(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
-  if (!(await rateLimit(env, user.id))) {
-    return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
-  }
   const raw = await request.text();
   if (raw.length > MAX_CV_BODY_BYTES) {
     return json({ error: "Ce fichier est trop volumineux (6 Mo maximum)." }, 413);
@@ -856,9 +846,6 @@ async function handleExtractPdf(request: Request, env: Env): Promise<Response> {
 async function handleParseOfferText(request: Request, env: Env): Promise<Response> {
   const user = await verifyUser(request, env);
   if (!user) return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
-  if (!(await rateLimit(env, user.id))) {
-    return json({ error: "Limite atteinte : patientez avant de relancer l’analyse." }, 429);
-  }
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) {
     return json({ error: "Cette annonce est trop longue (60 000 caractères maximum)." }, 413);

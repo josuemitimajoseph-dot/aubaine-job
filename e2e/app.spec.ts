@@ -62,7 +62,7 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
   expect(loadedAfter.some((name) => /TalentHub/.test(name))).toBe(true);
 
   await page.locator("nav.main-nav button", { hasText: "Paramètres" }).click();
-  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.4.1");
+  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.4.2");
   await expect(page.locator(".connection-card")).toContainText("Enregistré sur cet appareil");
   expect(errors).toEqual([]);
 });

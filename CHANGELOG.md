@@ -2,6 +2,13 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.4.2] — 27 décembre 2026
+
+### Génération IA illimitée
+- Suppression du plafond horaire de 30 requêtes sur toutes les fonctions de génération et d’analyse IA : `POST /api/ai/cv` (import, adaptation de CV, préparation de lettre, d’entretien et de test), `POST /api/ai/fill` (remplissage extension), `POST /api/ai/evaluate` (évaluation des offres), `POST /api/cv/extract-pdf`, `POST /api/offers/parse-text` et `POST /api/jobs/discover` (recherche approfondie). Le message « Limite atteinte : patientez avant de relancer l’analyse » ne bloque plus l’adaptation de CV.
+- Les plafonds anti-abus restent actifs uniquement pour l’import d’un lien externe et la publication/suppression d’offres d’organisation (30 actions par heure et par compte).
+- Test de non-régression ajouté : 35 appels consécutifs d’adaptation de CV et d’analyse d’annonce ne renvoient jamais 429. Guides et FAQ mis à jour ; version applicative portée à **1.4.2**.
+
 ## [1.4.1] — 27 décembre 2026
 
 ### Espace AUBAINE Formation gratuit

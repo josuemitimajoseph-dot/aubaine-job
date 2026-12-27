@@ -142,7 +142,7 @@ Tous les canaux, modes de travail et types de contrat sont actifs par défaut. S
 
 1. Ouvrez **Candidatures → Nouvelle candidature**.
 2. Renseignez l'entreprise, le poste, le lieu, la source et le lien de l'offre.
-3. La **grille de compatibilité** (sur 100 points) évalue compétences, expérience, formation, lieu et conditions. Un critère éliminatoire rend l'offre non recommandée. Le bouton **Évaluer toutes les offres** fait passer les offres par l'IA par lots de 24, en ignorant celles déjà notées (limite de 30 requêtes par heure : relancez si un lot signale des échecs).
+3. La **grille de compatibilité** (sur 100 points) évalue compétences, expérience, formation, lieu et conditions. Un critère éliminatoire rend l'offre non recommandée. Le bouton **Évaluer toutes les offres** fait passer les offres par l'IA par lots de 24, en ignorant celles déjà notées (génération illimitée : relancez simplement si un lot signale un échec temporaire).
 4. Suivez l'avancement avec les statuts : découverte, analysée, préparée, en attente de validation, envoyée, relance, entretien, refusée, offre reçue, clôturée.
 
 Le tableau de bord met en avant la prochaine action utile (compléter le profil, relancer une candidature…).
@@ -246,7 +246,7 @@ Le service utilise **Gemini** en priorité, avec **Cloudflare Workers AI** en se
 
 - Les modèles **Gemini Pro** nécessitent un projet Google Cloud avec facturation activée. L'abonnement grand public « Gemini Pro » de l'application web ne donne aucun quota à l'API.
 - Chaque modèle est coupé après **12 secondes** : si un moteur est saturé, le suivant prend le relais sans bloquer le formulaire.
-- Limite d'usage : **30 remplissages par heure et par compte**.
+- **Génération illimitée** : import et adaptation de CV, préparation de lettres et d’entretiens, évaluation des offres, analyse d’annonces et recherche approfondie ne sont plus plafonnés par heure. Seules les actions anti-abus (import d’un lien externe, publication ou suppression d’une offre d’organisation) gardent un plafond de 30 actions par heure et par compte.
 - Seuls le profil, les libellés des champs et l'intitulé de l'offre sont transmis à l'IA.
 
 ---
@@ -260,7 +260,7 @@ Le service utilise **Gemini** en priorité, avec **Cloudflare Workers AI** en se
 | « Cette page est protégée » | Les pages `chrome://` et `edge://` ne peuvent pas être remplies. |
 | Rien ne se remplit sur un site | Certains sites utilisent des champs personnalisés : complétez-les à la main. |
 | Le panneau se ferme pendant le remplissage | Le travail continue en arrière-plan ; rouvrez le panneau. |
-| « Limite atteinte » | Patientez une heure avant de relancer. |
+| « Limite atteinte » | La génération IA est illimitée ; ce message ne concerne plus que l’import de lien ou la publication d’offres (30 actions par heure). Patientez si vous publiez de nombreuses offres. |
 | Le ZIP ne s'ouvre pas | Utilisez l'explorateur Windows : clic droit → Extraire tout. |
 | L'extension disparaît après redémarrage | Réinstallez-la depuis `chrome://extensions` ; le dossier décompressé ne doit pas être supprimé. |
 | Lien de réinitialisation expiré | Refaites « Mot de passe oublié ? ». |

@@ -354,3 +354,16 @@ describe("recherche approfondie filtrée par le profil", () => {
     expect(response.status).toBe(502);
   });
 });
+
+describe("Génération IA sans limite horaire", () => {
+  it("ne renvoie jamais 429 après 30 requêtes sur l’adaptation de CV, la préparation ou l’analyse d’annonce", async () => {
+    vi.stubGlobal("fetch", stubFetch());
+    const env = makeEnv(new MemoryKv());
+    for (let index = 0; index < 35; index += 1) {
+      const cv = await handleRequest(jsonRequest("/api/ai/cv", "POST", { mode: "inconnu" }, auth()), env);
+      expect(cv.status, `cv #${index + 1}`).toBe(400);
+      const offer = await handleRequest(jsonRequest("/api/offers/parse-text", "POST", { text: "court" }, auth()), env);
+      expect(offer.status, `parse-text #${index + 1}`).toBe(422);
+    }
+  });
+});
