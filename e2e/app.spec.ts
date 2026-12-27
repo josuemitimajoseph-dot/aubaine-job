@@ -13,7 +13,7 @@ const sections = [
   { nav: "Préparation", heading: "Préparation" },
   { nav: "Rapports", heading: "Rapports" },
   { nav: "Paramètres", heading: "Paramètres" },
-  { nav: "Formation", heading: "Formation gratuite" },
+  { nav: "Formation gratuite", heading: "Espace AUBAINE Formation gratuit" },
   { nav: "Boussole carrière", heading: "Boussole de carrière" },
   { nav: "Aubaine Talent", heading: "Les RH ont enfin" },
 ] as const;
@@ -50,6 +50,11 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
     await expect(page.locator("main h1")).toHaveCount(1);
   }
 
+  await page.locator("nav.main-nav button", { hasText: "Vue d’ensemble" }).click();
+  await expect(page.locator(".talent-tile-formation")).toContainText("AUBAINE FORMATION GRATUIT");
+  await page.locator(".talent-tile-formation").click();
+  await expect(page.locator("main h1").first()).toContainText("Espace AUBAINE Formation gratuit");
+
   const loadedAfter = await page.evaluate(() =>
     performance.getEntriesByType("resource").map((entry) => entry.name),
   );
@@ -57,7 +62,7 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
   expect(loadedAfter.some((name) => /TalentHub/.test(name))).toBe(true);
 
   await page.locator("nav.main-nav button", { hasText: "Paramètres" }).click();
-  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.4.0");
+  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.4.1");
   await expect(page.locator(".connection-card")).toContainText("Enregistré sur cet appareil");
   expect(errors).toEqual([]);
 });

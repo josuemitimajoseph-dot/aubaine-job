@@ -1177,7 +1177,7 @@
 
 .talent-strip {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 13px;
   margin: 0 0 30px;
 }
@@ -1203,6 +1203,15 @@
   border-color: #e8d5cf;
   background: linear-gradient(130deg, #fff9f6, #fff);
 }
+.talent-tile-formation {
+  border-color: #d3e6dc;
+  background: linear-gradient(130deg, #f4fbf7, #fff);
+}
+.talent-tile-formation .talent-tile-icon {
+  color: #2f7865;
+  background: #e4f4ec;
+}
+.talent-tile-formation .talent-tile-kicker { color: #2f7865; }
 .talent-tile-icon {
   display: grid;
   width: 38px;
@@ -1244,7 +1253,7 @@
   .job-pricing-banner { flex-direction: column; align-items: flex-start; }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1060px) {
   .talent-strip { grid-template-columns: 1fr; }
 }
 

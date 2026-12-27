@@ -9,6 +9,7 @@ import {
   Compass,
   FileText,
   Files,
+  GraduationCap,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -82,12 +83,15 @@ const navigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDas
   { id: "preparation", labelKey: "nav.preparation", icon: FileText },
   { id: "reports", labelKey: "nav.reports", icon: CalendarDays },
   { id: "settings", labelKey: "nav.settings", icon: Settings2 },
-  { id: "formation", labelKey: "nav.formation", icon: Compass },
 ];
 
 const talentNavigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDashboard }[] = [
   { id: "compass", labelKey: "nav.compass", icon: Compass },
   { id: "talent", labelKey: "nav.talent", icon: Building2 },
+];
+
+const formationNavigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDashboard }[] = [
+  { id: "formation", labelKey: "nav.formation", icon: GraduationCap },
 ];
 
 function clearAuthHash() {
@@ -461,7 +465,7 @@ function App() {
     return <div className="loading-screen" role="status">{t("shell.loadingWorkspace")}</div>;
   }
 
-  const activeEntry = [...navigation, ...talentNavigation].find((item) => item.id === section);
+  const activeEntry = [...navigation, ...talentNavigation, ...formationNavigation].find((item) => item.id === section);
   const activeSection = activeEntry ? t(activeEntry.labelKey) : t("nav.overview");
   const sectionContent: Record<AppSection, ReactNode> = {
     overview: (
@@ -604,6 +608,24 @@ function App() {
               <Icon size={18} />
               <span>{t(labelKey)}</span>
               {id === "compass" && <span className="nav-new">NEW</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="workspace-label" style={{ marginTop: 24 }}>{t("shell.formationSpace")}</div>
+        <nav className="main-nav" aria-label={t("shell.formationNavAria")}>
+          {formationNavigation.map(({ id, labelKey, icon: Icon }) => (
+            <button
+              className={`nav-link ${section === id ? "nav-link-active" : ""}`}
+              key={id}
+              onClick={() => {
+                setSection(id);
+                setIsMobileNavOpen(false);
+              }}
+              aria-current={section === id ? "page" : undefined}
+            >
+              <Icon size={18} />
+              <span>{t(labelKey)}</span>
+              <span className="nav-new">{t("shell.freeBadge")}</span>
             </button>
           ))}
         </nav>

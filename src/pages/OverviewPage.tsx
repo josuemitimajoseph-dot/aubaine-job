@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Building2, CalendarDays, ClipboardList, Compass, Plus, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Building2, CalendarDays, ClipboardList, Compass, GraduationCap, Plus, ShieldCheck } from "lucide-react";
 import type { AppSection, ApplicationRecord, MasterProfile } from "../types";
 import { ApplicationRow, EmptyState, PageHeading, StatBlock } from "../components/ui";
 import { useI18n } from "../lib/i18n";
@@ -83,6 +83,15 @@ export function OverviewPage({
             <span className="talent-tile-kicker">{t("overview.tileTalentKicker")}</span>
             <h3>{t("overview.tileTalentTitle")}</h3>
             <p>{t("overview.tileTalentText")}</p>
+          </div>
+          <ArrowRight size={17} />
+        </button>
+        <button className="talent-tile talent-tile-formation" onClick={() => onNavigate("formation")}>
+          <span className="talent-tile-icon"><GraduationCap size={19} /></span>
+          <div>
+            <span className="talent-tile-kicker">{t("overview.tileFormationKicker")}</span>
+            <h3>{t("overview.tileFormationTitle")}</h3>
+            <p>{t("overview.tileFormationText")}</p>
           </div>
           <ArrowRight size={17} />
         </button>

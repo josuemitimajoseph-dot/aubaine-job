@@ -32,6 +32,10 @@ describe("dictionnaires", () => {
     expect(translate("en", "applications.title")).toBe("Applications");
     expect(translate("fr", "settings.languageTitle")).toBe("Langue de l’interface");
     expect(translate("en", "settings.languageTitle")).toBe("Interface language");
+    expect(translate("fr", "formation.title")).toBe("Espace AUBAINE Formation gratuit");
+    expect(translate("en", "formation.title")).toBe("AUBAINE Free Training Space");
+    expect(translate("fr", "shell.formationSpace")).toBe("AUBAINE FORMATION GRATUIT");
+    expect(translate("en", "overview.tileFormationTitle")).toBe("AUBAINE FREE TRAINING");
     expect(MESSAGE_KEYS).toContain("nav.applications");
     expect(localeIntlTag("fr")).toBe("fr-FR");
     expect(localeIntlTag("en")).toBe("en-GB");

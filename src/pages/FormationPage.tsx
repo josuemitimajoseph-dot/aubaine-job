@@ -20,8 +20,9 @@ export function FormationPage() {
         description={t("formation.description", { count: TRAINING_LINKS.length })}
       />
       <div className="alert alert-info"><span>
-        AUBAINE JOB ne dispense pas ces cours et ne collecte aucun compte sur ces plateformes.
-        Les liens s’ouvrent dans un nouvel onglet ; vérifiez toujours l’adresse officielle avant de créer un compte.
+        L’Espace AUBAINE Formation gratuit référence ces plateformes ; AUBAINE JOB ne dispense pas ces cours
+        et ne collecte aucun compte. Les liens s’ouvrent dans un nouvel onglet ; vérifiez toujours l’adresse
+        officielle avant de créer un compte.
       </span></div>
       <section className="toolbar" aria-label="Filtres des formations">
         <label className="search-field">

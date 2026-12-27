@@ -2,6 +2,17 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.4.1] — 27 décembre 2026
+
+### Espace AUBAINE Formation gratuit
+- La page **Formation gratuite** devient un espace dédié dans la navigation : groupe **AUBAINE FORMATION GRATUIT** avec entrée **Formation gratuite** et badge **GRATUIT** (FR/EN), toujours accessible sans compte via l’accès invité.
+- Nouvelle tuile **AUBAINE FORMATION GRATUIT** sur la Vue d’ensemble (à côté de Boussole de carrière et Aubaine Talent), avec bandeau en trois colonnes puis empilé sur mobile, et renvoi direct vers les 21 plateformes officielles gratuites (recherche et filtre par catégorie).
+- Ajout de la page **UNICEF Agora – Global Nutrition Cluster (GNC Learn)** (`https://agora.unicef.org/admin/tool/custompage/view.php?id=36`) dans la catégorie Humanitaire : nutrition, coordination humanitaire, gestion de l’information et urgences nutritionnelles (cours et parcours gratuits, interface disponible en français).
+- Tous les liens raccourcis `lnkd.in` des 12 plateformes concernées (UNITAR, UNESCO, ONU Femmes, OIT, HCR, UNODC, PNUD, PNUE, IFRC, MSF, Amnesty International, Oxfam) sont remplacés par leurs **liens officiels directs** vérifiés, pour que chaque formation gratuite s’ouvre sur le bon site.
+- Titre de la page porté à **Espace AUBAINE Formation gratuit** (FR) / **AUBAINE Free Training Space** (EN) ; note de transparence précisant qu’AUBAINE JOB référence les plateformes sans dispenser les cours ni collecter de compte.
+- Barre latérale rendue défilante (avec marges de groupe réduites) pour que les trois espaces restent accessibles sur les écrans de faible hauteur.
+- Version applicative portée à **1.4.1** ; tests i18n et parcours E2E mis à jour.
+
 ## [1.4.0] — 26 décembre 2026
 
 ### Recherche approfondie, strictement liée au profil

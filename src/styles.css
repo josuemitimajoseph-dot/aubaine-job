@@ -52,8 +52,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   flex-direction: column;
   width: 252px;
   padding: 27px 15px 19px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: #e7edf1;
   background: var(--navy);
+  scrollbar-color: rgba(231, 237, 241, 0.28) transparent;
+  scrollbar-width: thin;
 }
 
 .brand {
@@ -83,7 +88,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 .brand-name { font: 800 17px/1 "Segoe UI", Arial, sans-serif; letter-spacing: -0.06em; }
 .brand-name span { margin-left: 4px; color: #f2a28f; font-weight: 600; }
-.workspace-label { padding: 0 12px; margin: 48px 0 12px; color: #90a0ad; font-size: 10px; font-weight: 700; letter-spacing: 0.13em; }
+.workspace-label { padding: 0 12px; margin: 24px 0 10px; color: #90a0ad; font-size: 10px; font-weight: 700; letter-spacing: 0.13em; }
 .main-nav { display: grid; gap: 5px; }
 
 .nav-link {
