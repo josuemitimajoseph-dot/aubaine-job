@@ -2,6 +2,15 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.5.0] — 28 décembre 2026
+
+### Contrôle anti-tics d’écriture IA sur tous les documents
+- Nouveau module partagé `src/lib/ai-writing.ts` (sans dépendance, utilisé par le navigateur, le Worker et les scripts locaux), fondé sur **Wikipédia:Signs of AI writing** (WP:AISIGNS) : détection FR/EN du vocabulaire IA, de l’emphase artificielle sur l’importance, des parallélismes négatifs, de la règle de trois, des tirets cadratins de prose, des dérobades, des attributions vagues, des conclusions toutes faites, des placeholders et du gras Markdown, avec score 0–100, niveau de risque, suggestions et détail des occurrences. Les URLs, e-mails, puces factuelles de CV et séparateurs `|` ne déclenchent pas de faux positifs.
+- `HUMAN_WRITING_RULES` injecté dans tous les prompts du Worker (`worker/cv.ts` import/adaptation, `worker/preparation.ts` humanisation/entretien/tests, `worker/ai.ts` remplissage de formulaires) et `rewriteAiWriting` appliqué aux réponses IA avant renvoi au client (`sanitizeImportResult`, `sanitizeAdaptationResult`, `sanitizeHumanizedDocuments`, `sanitizeInterviewPreparation`, `sanitizeHiringTestPreparation`, `sanitizeAnswers` en mode IA). Aucun fait, chiffre, date, employeur ni coordonnée n’est inventé ou altéré.
+- Tous les exports sont nettoyés avant génération : CV Word (`createDocxCv`), dossier complet Word/ZIP et brouillon d’e-mail (`buildApplicationDossier`), dossiers ATS Texte/Word/ZIP (`buildAtsDossier`, `createAtsPack`, `createAtsZip`), kits de préparation relus depuis le stockage (`parsePreparationKit`) et CV professionnels générés localement (`veille-emploi/cv-professionnels/generer-cv.mjs`).
+- Indicateur visible **Contrôle anti-tics IA** (FR/EN) dans « Mes CVs » et « Préparation » (`src/components/AiWritingAudit.tsx`), avec score, niveau et exemples relevés. Script de contrôle réutilisable `scripts/check-ai-writing.mjs` (`--fix`, `--strict`, `--json`, lecture `.txt`, `.md`, `.html`, `.docx`).
+- Qualité : **322 tests** (38 fichiers), couverture V8 **91,07 / 83,08 / 93 / 93,87** (seuils 85/75/85/88), ESLint 0 erreur, `tsc -b`, build, `check:chunks`, E2E 9/9 et axe-core 0 violation. Version applicative portée à **1.5.0**.
+
 ## [1.4.2] — 27 décembre 2026
 
 ### Génération IA illimitée

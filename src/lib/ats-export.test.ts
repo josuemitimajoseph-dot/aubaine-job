@@ -59,6 +59,22 @@ describe("export ATS", () => {
     expect(dossier.letterText).toContain("ONG");
   });
 
+  it("nettoie les tics d'écriture IA des textes CV et lettre sans altérer les mots-clés vérifiés", () => {
+    const dossier = buildAtsDossier(
+      application,
+      {
+        ...adaptation,
+        summary: "Il convient de noter que ce profil crucial utilise DHIS2.",
+        coverLetter: "Je me permets de vous adresser ma candidature avec une synergie.",
+      },
+      profile,
+    );
+    expect(dossier.cvText).toContain("Ce profil important utilise DHIS2");
+    expect(dossier.cvText).not.toContain("Il convient de noter");
+    expect(dossier.cvText).toContain("dhis2");
+    expect(dossier.letterText).toContain("Je vous adresse ma candidature avec une collaboration");
+  });
+
   it("normalise le nom de fichier et gère les champs absents", () => {
     const dossier = buildAtsDossier(
       { ...application, role: "Chargé d’études", company: "ONG Étoile", coverLetter: "" },

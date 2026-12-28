@@ -5,6 +5,7 @@
 
 import type { ChatMessage } from "./gemini";
 import type { CvJobContext, CvProfile } from "./cv";
+import { HUMAN_WRITING_RULES, rewriteAiWriting } from "../src/lib/ai-writing";
 
 export type PreparationKind = "humanize" | "interview" | "hiring_test";
 
@@ -51,11 +52,16 @@ function text(value: unknown, max: number): string {
     .slice(0, max);
 }
 
-function stringList(value: unknown, max: number, itemMax: number): string[] {
+/** Texte nettoyé des tics d'écriture IA avant renvoi au client. */
+function humanText(value: unknown, max: number): string {
+  return text(rewriteAiWriting(text(value, max)).text, max);
+}
+
+function stringList(value: unknown, max: number, itemMax: number, human = false): string[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((item): item is string => typeof item === "string")
-    .map((item) => text(item, itemMax))
+    .map((item) => (human ? humanText(item, itemMax) : text(item, itemMax)))
     .filter(Boolean)
     .slice(0, max);
 }
@@ -65,8 +71,8 @@ export function sanitizeHumanizedDocuments(raw: unknown): HumanizedDocuments | n
   if (!raw || typeof raw !== "object") return null;
   const source = raw as Record<string, unknown>;
   const result: HumanizedDocuments = {
-    summary: text(source.summary, 4000),
-    coverLetter: text(source.coverLetter, 6000),
+    summary: humanText(source.summary, 4000),
+    coverLetter: humanText(source.coverLetter, 6000),
   };
   if (!result.summary && !result.coverLetter) return null;
   return result;
@@ -80,14 +86,14 @@ export function sanitizeInterviewPreparation(raw: unknown): InterviewPreparation
   const qa: InterviewQuestion[] = rawQa
     .map((item) => {
       const entry = item && typeof item === "object" ? item as Record<string, unknown> : {};
-      return { question: text(entry.question, 500), answer: text(entry.answer, 1500) };
+      return { question: humanText(entry.question, 500), answer: humanText(entry.answer, 1500) };
     })
     .filter((item) => item.question && item.answer)
     .slice(0, 10);
   const result: InterviewPreparation = {
-    pitch: text(source.pitch, 3000),
+    pitch: humanText(source.pitch, 3000),
     qa,
-    questionsToAsk: stringList(source.questionsToAsk, 8, 400),
+    questionsToAsk: stringList(source.questionsToAsk, 8, 400, true),
   };
   if (!result.pitch && !result.qa.length) return null;
   return result;
@@ -103,15 +109,15 @@ export function sanitizeHiringTestPreparation(raw: unknown): HiringTestPreparati
       const entry = item && typeof item === "object" ? item as Record<string, unknown> : {};
       return {
         name: text(entry.name, 200),
-        description: text(entry.description, 2000),
-        examples: stringList(entry.examples, 5, 1200),
+        description: humanText(entry.description, 2000),
+        examples: stringList(entry.examples, 5, 1200, true),
       };
     })
     .filter((item) => item.name && item.description)
     .slice(0, 6);
   const result: HiringTestPreparation = {
     tests,
-    tips: stringList(source.tips, 10, 600),
+    tips: stringList(source.tips, 10, 600, true),
   };
   if (!result.tests.length) return null;
   return result;
@@ -160,7 +166,8 @@ export function buildPreparationMessages(input: {
       "- La lettre reste en 350 mots maximum, à la première personne, et garde sa structure actuelle.\n" +
       "- Tu conserves la langue du document d'origine (français par défaut).\n" +
       "- Si un document actuel est vide, laisse le champ vide.\n" +
-      "- Réponds uniquement avec un JSON valide : {\"summary\":\"\",\"coverLetter\":\"\"}."
+      "- Réponds uniquement avec un JSON valide : {\"summary\":\"\",\"coverLetter\":\"\"}.\n" +
+      HUMAN_WRITING_RULES
     : input.kind === "interview"
       ? "Tu es le coach d'entretien d'AUBAINE JOB. Tu prépares un candidat à l'entretien pour une offre précise.\n" +
         "Règles strictes :\n" +
@@ -169,7 +176,8 @@ export function buildPreparationMessages(input: {
         "- qa : 6 à 8 questions probables (techniques, comportementales, de motivation) avec pour chacune une réponse courte et concrète de 2 à 4 phrases fondée sur le CV.\n" +
         "- questionsToAsk : 4 à 6 questions utiles que le candidat peut poser au recruteur en fin d'entretien.\n" +
         "- Réponds dans la langue de l'offre (français par défaut).\n" +
-        "- Réponds uniquement avec un JSON valide : {\"pitch\":\"\",\"qa\":[{\"question\":\"\",\"answer\":\"\"}],\"questionsToAsk\":[\"\"]}."
+        "- Réponds uniquement avec un JSON valide : {\"pitch\":\"\",\"qa\":[{\"question\":\"\",\"answer\":\"\"}],\"questionsToAsk\":[\"\"]}.\n" +
+        HUMAN_WRITING_RULES
       : "Tu es le coach recrutement d'AUBAINE JOB. Tu prépares un candidat aux tests d'embauche probables pour une offre précise.\n" +
         "Règles strictes :\n" +
         "- Identifie 3 à 5 types de tests adaptés au poste et au secteur (logique, raisonnement, langue, culture générale, cas pratique, questionnaire de personnalité…).\n" +
@@ -177,7 +185,8 @@ export function buildPreparationMessages(input: {
         "- tips : 4 à 6 conseils concrets de préparation sur une à deux semaines.\n" +
         "- Base-toi uniquement sur l'offre et le profil ; si un processus n'est pas précisé, indique-le plutôt que de l'inventer.\n" +
         "- Réponds dans la langue de l'offre (français par défaut).\n" +
-        "- Réponds uniquement avec un JSON valide : {\"tests\":[{\"name\":\"\",\"description\":\"\",\"examples\":[\"\"]}],\"tips\":[\"\"]}.";
+        "- Réponds uniquement avec un JSON valide : {\"tests\":[{\"name\":\"\",\"description\":\"\",\"examples\":[\"\"]}],\"tips\":[\"\"]}.\n" +
+        HUMAN_WRITING_RULES;
 
   return [
     { role: "system", content: system },

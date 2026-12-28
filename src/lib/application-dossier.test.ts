@@ -61,6 +61,18 @@ describe("dossier lié au profil", () => {
     expect(JSON.stringify(dossier)).not.toContain(application.notes);
   });
 
+  it("nettoie les tics d'écriture IA du dossier et de la lettre sans altérer l'identité", () => {
+    const dossier = buildApplicationDossier(
+      { ...application, coverLetter: "Je me permets de vous adresser ma candidature, une synergie avec vos besoins." },
+      { ...profile, fullName: "Crucial Delve" },
+      cv,
+      null,
+    );
+    expect(dossier.fullName).toBe("Crucial Delve");
+    expect(dossier.coverLetter).toContain("Je vous adresse ma candidature");
+    expect(dossier.coverLetter).not.toContain("synergie");
+  });
+
   it("signale les éléments manquants et refuse l'export incomplet", async () => {
     const dossier = buildApplicationDossier(
       { ...application, coverLetter: "" },

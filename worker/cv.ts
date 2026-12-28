@@ -1,4 +1,5 @@
 import type { ChatMessage } from "./gemini";
+import { HUMAN_WRITING_RULES, rewriteAiWriting } from "../src/lib/ai-writing";
 
 export interface CvProfile {
   fullName: string;
@@ -69,6 +70,13 @@ function text(value: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
+/** Texte nettoyé des tics d'écriture IA avant stockage/renvoi au client. */
+function humanText(value: unknown, maxLength: number): string {
+  return text(rewriteAiWriting(text(value, maxLength)).text, maxLength);
+}
+
+const IDENTITY_KEYS = new Set<keyof CvProfile>(["fullName", "email", "phone", "city", "country"]);
+
 export function sanitizeCvText(value: unknown): string {
   return text(value, 30_000);
 }
@@ -86,10 +94,11 @@ export function sanitizeImportResult(raw: unknown): CvImportResult | null {
       : key === "summary" || key === "achievements" ? 3000
       : key === "skills" || key === "languages" ? 2000
       : 300;
-    profile[key] = text(row[key], limit);
+    profile[key] = IDENTITY_KEYS.has(key) ? text(row[key], limit) : humanText(row[key], limit);
   }
   if (!profile.fullName && !profile.experience && !profile.education) return null;
-  const cvText = sanitizeCvText(source.cvText) || profile.experience;
+  const rawCvText = sanitizeCvText(source.cvText) || profile.experience;
+  const cvText = rawCvText ? humanText(rawCvText, 30_000) : "";
   if (!cvText) return null;
   return { profile, cvText };
 }
@@ -98,15 +107,15 @@ export function sanitizeAdaptationResult(raw: unknown): CvAdaptationResult | nul
   if (!raw || typeof raw !== "object") return null;
   const source = raw as Record<string, unknown>;
   const result: CvAdaptationResult = {
-    headline: text(source.headline, 220),
-    summary: text(source.summary, 1800),
-    skills: text(source.skills, 1600),
-    experience: text(source.experience, 7000),
-    education: text(source.education, 2500),
-    coverLetter: text(source.coverLetter, 4500),
+    headline: humanText(source.headline, 220),
+    summary: humanText(source.summary, 1800),
+    skills: humanText(source.skills, 1600),
+    experience: humanText(source.experience, 7000),
+    education: humanText(source.education, 2500),
+    coverLetter: humanText(source.coverLetter, 4500),
     interviewQuestions: Array.isArray(source.interviewQuestions)
       ? source.interviewQuestions
-        .map((item) => text(item, 400))
+        .map((item) => humanText(item, 400))
         .filter(Boolean)
         .slice(0, 10)
       : [],
@@ -127,7 +136,8 @@ export function buildCvImportMessages(input: { text?: string; hasPdf: boolean })
     "- Rédige dans la langue du CV.\n" +
     "- Réponds uniquement avec un JSON valide de la forme " +
     "{\"profile\":{\"fullName\":\"\",\"email\":\"\",\"phone\":\"\",\"city\":\"\",\"country\":\"\",\"headline\":\"\",\"summary\":\"\",\"experience\":\"\",\"education\":\"\",\"certifications\":\"\",\"otherQualifications\":\"\",\"skills\":\"\",\"languages\":\"\",\"achievements\":\"\",\"missingFacts\":\"\"},\"cvText\":\"\"}.\n" +
-    "- cvText doit contenir le texte utile du CV, structuré par titres, sans commentaire.";
+    "- cvText doit contenir le texte utile du CV, structuré par titres, sans commentaire.\n" +
+    HUMAN_WRITING_RULES;
   const instruction = input.hasPdf
     ? "Analyse le CV PDF joint et renvoie le JSON demandé. Extrais tout le texte lisible."
     : "Analyse le CV ci-dessous et renvoie le JSON demandé.";
@@ -153,7 +163,8 @@ export function buildCvAdaptationMessages(input: {
     "- Propose 6 à 10 questions d'entretien probables et, pour chacune, une réponse courte fondée sur le CV (au format \"Question — piste de réponse\").\n" +
     "- Rédige dans la langue de l'offre (français par défaut).\n" +
     "- Réponds uniquement avec un JSON valide : " +
-    "{\"headline\":\"\",\"summary\":\"\",\"skills\":\"\",\"experience\":\"\",\"education\":\"\",\"coverLetter\":\"\",\"interviewQuestions\":[\"\"]}.";
+    "{\"headline\":\"\",\"summary\":\"\",\"skills\":\"\",\"experience\":\"\",\"education\":\"\",\"coverLetter\":\"\",\"interviewQuestions\":[\"\"]}.\n" +
+    HUMAN_WRITING_RULES;
   const payload = {
     profil: Object.fromEntries(
       PROFILE_KEYS.map((key) => [key, text(input.profile[key], 6000)]).filter(([, value]) => value),

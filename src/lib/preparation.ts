@@ -1,3 +1,4 @@
+import { cleanProse } from "./ai-writing";
 import type {
   HiringTest,
   HiringTestPreparation,
@@ -17,7 +18,7 @@ import type {
 const MARKER = "__preparation";
 
 function str(value: unknown, max: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, max);
+  return cleanProse(String(value ?? "")).replace(/\u0000/g, "").trim().slice(0, max);
 }
 
 function strList(value: unknown, max: number, itemMax: number): string[] {

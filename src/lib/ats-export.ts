@@ -1,4 +1,5 @@
 import type { ApplicationRecord, CvAdaptation, MasterProfile } from "../types";
+import { cleanProse, rewriteFields } from "./ai-writing";
 
 export interface AtsDossier {
   fileName: string;
@@ -16,13 +17,27 @@ function lines(value: string): string {
   return (value ?? "").replace(/\r/g, "").split("\n").map((item) => item.trim()).filter(Boolean).join("\n");
 }
 
+const PROFILE_PROSE = [
+  "headline", "summary", "skills", "experience", "education",
+  "certifications", "otherQualifications", "languages", "achievements",
+] as const;
+const ADAPTATION_PROSE = ["headline", "summary", "skills", "experience", "education", "coverLetter"] as const;
+
+function cleanPair(adaptation: CvAdaptation, profile: MasterProfile) {
+  return {
+    profile: rewriteFields(profile, PROFILE_PROSE).value,
+    adaptation: rewriteFields(adaptation, ADAPTATION_PROSE).value,
+  };
+}
+
 /** Mots-clés de l'annonce déjà présents dans les faits vérifiés : aucune compétence n'est ajoutée. */
 export function atsKeywords(application: ApplicationRecord, adaptation: CvAdaptation, profile: MasterProfile): string[] {
-  const source = `${application.role} ${application.jobDescription}`;
+  const clean = cleanPair(adaptation, profile);
+  const source = cleanProse(`${application.role} ${application.jobDescription}`);
   const verified = normalize([
-    profile.headline, profile.summary, profile.skills, profile.experience, profile.education,
-    profile.certifications, profile.otherQualifications, profile.languages, profile.achievements,
-    adaptation.headline, adaptation.summary, adaptation.skills, adaptation.experience, adaptation.education,
+    clean.profile.headline, clean.profile.summary, clean.profile.skills, clean.profile.experience, clean.profile.education,
+    clean.profile.certifications, clean.profile.otherQualifications, clean.profile.languages, clean.profile.achievements,
+    clean.adaptation.headline, clean.adaptation.summary, clean.adaptation.skills, clean.adaptation.experience, clean.adaptation.education,
   ].filter(Boolean).join("\n"));
   const candidates = [...new Set(source.match(/[\p{L}\p{N}][\p{L}\p{N}+#.-]{2,}/gu)?.map((word) => normalize(word)) ?? [])];
   return candidates
@@ -30,7 +45,8 @@ export function atsKeywords(application: ApplicationRecord, adaptation: CvAdapta
     .slice(0, 25);
 }
 
-export function buildAtsDossier(application: ApplicationRecord, adaptation: CvAdaptation, profile: MasterProfile): AtsDossier {
+export function buildAtsDossier(application: ApplicationRecord, sourceAdaptation: CvAdaptation, sourceProfile: MasterProfile): AtsDossier {
+  const { profile, adaptation } = cleanPair(sourceAdaptation, sourceProfile);
   const keywords = atsKeywords(application, adaptation, profile);
   const skills = [adaptation.skills || profile.skills, keywords.length ? `Mots-clés de l’offre : ${keywords.join(", ")}` : ""]
     .filter(Boolean).join("\n");
@@ -55,7 +71,7 @@ export function buildAtsDossier(application: ApplicationRecord, adaptation: CvAd
     new Date().toLocaleDateString("fr-FR"),
     `${application.company || "Organisation"} — ${application.role || "Poste"}`,
     "",
-    lines(adaptation.coverLetter || application.coverLetter || ""),
+    lines(cleanProse(adaptation.coverLetter || application.coverLetter || "")),
   ].filter(Boolean).join("\n");
   const base = `${profile.fullName || "candidat"}-${application.role || "poste"}-${application.company || "organisation"}`
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);

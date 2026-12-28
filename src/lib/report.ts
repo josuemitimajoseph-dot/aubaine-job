@@ -1,5 +1,6 @@
 import type { ApplicationRecord } from "../types";
 import { STATUS_LABELS } from "../types";
+import { rewriteFields } from "./ai-writing";
 
 function escapeHtml(value: string): string {
   return value
@@ -125,7 +126,12 @@ export interface CvExportInput {
   achievements: string;
 }
 
-export async function createDocxCv(cv: CvExportInput): Promise<Blob> {
+export async function createDocxCv(source: CvExportInput): Promise<Blob> {
+  // Nettoyage anti-tics IA avant toute génération de document : identité et coordonnées intactes.
+  const cv = rewriteFields(source, [
+    "headline", "summary", "skills", "experience", "education",
+    "certifications", "otherQualifications", "languages", "achievements",
+  ]).value;
   const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await import("docx");
   const lines = (value: string) => value
     .split(/\r?\n/)

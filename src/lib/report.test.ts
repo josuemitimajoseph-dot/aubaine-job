@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import JSZip from "jszip";
 import { DEMO_APPLICATIONS } from "./demo-data";
 import {
   createDocxCv,
@@ -111,6 +112,19 @@ describe("createDocxCv", () => {
     const blob = await createDocxCv(cv);
     expect(blob.type).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     expect(blob.size).toBeGreaterThan(1000);
+  });
+
+  it("nettoie les tics d'écriture IA avant la génération du Word", async () => {
+    const blob = await createDocxCv({
+      ...cv,
+      fullName: "Crucial Delve",
+      summary: "Il convient de noter que ce profil crucial exploite pleinement les données.",
+    });
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml = await zip.file("word/document.xml")?.async("string");
+    expect(xml).toContain("Crucial Delve");
+    expect(xml).toContain("Ce profil important utilise les données");
+    expect(xml).not.toContain("Il convient de noter");
   });
 
   it("produit un CV minimal sans rubriques vides", async () => {

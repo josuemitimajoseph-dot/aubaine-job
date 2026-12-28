@@ -1,4 +1,5 @@
 import type { ApplicationRecord, CvAdaptation, CvDocument, MasterProfile } from "../types";
+import { rewriteFields } from "./ai-writing";
 
 export interface ApplicationDossier {
   company: string;
@@ -63,6 +64,15 @@ export function buildApplicationDossier(
     adapted: useAdaptation,
     missing: [],
   };
+  // Contrôle anti-tics IA avant tout export : les champs d'identité restent intacts.
+  Object.assign(
+    dossier,
+    rewriteFields(dossier, [
+      "headline", "summary", "experience", "education", "certifications",
+      "otherQualifications", "skills", "languages", "achievements",
+      "coverLetter", "recruiterMessage",
+    ]).value,
+  );
   const requirements: [string, boolean][] = [
     ["Entreprise", Boolean(dossier.company)],
     ["Poste visé", Boolean(dossier.role)],

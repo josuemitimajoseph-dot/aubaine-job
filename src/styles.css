@@ -598,6 +598,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .dossier-file-label { color: #40566a; font-size: 11px; font-weight: 700; }
 .dossier-section input[type="file"] { max-width: 100%; font-size: 11px; }
 .dossier-privacy, .dossier-files { margin: 0; color: #62727e; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.ai-writing-audit { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid #cfe3d8; border-radius: 7px; background: #f2faf6; font-size: 11px; }
+.ai-writing-flagged { border-color: #f1c8bf; background: #fff4f1; }
+.ai-writing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; color: #2f7865; }
+.ai-writing-flagged .ai-writing-head { color: #9c3e2d; }
+.ai-writing-head span { color: #40566a; }
+.ai-writing-note { margin: 0; color: #62727e; font-size: 10px; line-height: 1.5; }
+.ai-writing-findings { margin: 2px 0 0; padding-left: 18px; color: #9c3e2d; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .cv-layout { grid-template-columns: 1fr; } .cv-adapt-grid, .cv-result-grid { grid-template-columns: 1fr; } }
 .company-settings-panel { align-items: center; justify-content: space-between; margin-top: 9px; }
 .company-settings-copy { display: grid; gap: 5px; }

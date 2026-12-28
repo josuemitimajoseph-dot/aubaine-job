@@ -1,3 +1,5 @@
+import { HUMAN_WRITING_RULES, rewriteAiWriting } from "../src/lib/ai-writing";
+
 export interface FieldDescriptor {
   id: string;
   label: string;
@@ -137,8 +139,8 @@ export function buildMessages(input: { profile?: ProfilePayload; fields: FieldDe
         "- Réponds UNIQUEMENT avec un objet JSON valide, sans texte avant ni après : {\"answers\":[{\"id\":\"f1\",\"value\":\"...\"}]}.\n" +
         "- Les identifiants des réponses doivent être exactement ceux fournis (f1, f2, …). N'invente jamais un autre identifiant.\n" +
         "- Remplis au minimum les champs d'identité évidents (nom, e-mail, téléphone, ville, pays) dès qu'ils figurent dans la liste.\n" +
-        "- Pour un champ d'expérience (employeur, intitulé du poste, dates), réutilise uniquement un fait explicitement écrit dans la section « expérience » du profil (ex. un employeur nommé, une période indiquée). Si le fait n'y figure pas clairement, omets le champ : ne déduis jamais un employeur ou une date.",
-
+        "- Pour un champ d'expérience (employeur, intitulé du poste, dates), réutilise uniquement un fait explicitement écrit dans la section « expérience » du profil (ex. un employeur nommé, une période indiquée). Si le fait n'y figure pas clairement, omets le champ : ne déduis jamais un employeur ou une date.\n" +
+        HUMAN_WRITING_RULES,
     },
     {
       role: "user",
@@ -234,7 +236,9 @@ export function deterministicAnswers(profile: ProfilePayload | undefined, fields
   return sanitizeAnswers(candidates, fields);
 }
 
-export function sanitizeAnswers(raw: unknown, fields: FieldDescriptor[]): FillAnswer[] {
+const IDENTITY_FIELD = /nom|name|e-?mail|t[eé]l[eé]phone|phone|mobile|ville|city|pays|country|date|employeur|employer/i;
+
+export function sanitizeAnswers(raw: unknown, fields: FieldDescriptor[], humanize = false): FillAnswer[] {
   const fieldMap = new Map(fields.map((field) => [field.id, field]));
   const list = Array.isArray(raw)
     ? raw
@@ -272,6 +276,12 @@ export function sanitizeAnswers(raw: unknown, fields: FieldDescriptor[]): FillAn
       const normalized = normalizeDate(value);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) continue;
       value = normalized;
+    }
+    if (humanize && (field.type === "textarea" || value.length > 60)) {
+      const identity = [field.label, field.name, field.autocomplete, field.placeholder].filter(Boolean).join(" ");
+      if (!IDENTITY_FIELD.test(identity)) {
+        value = rewriteAiWriting(value).text.slice(0, limit).trim();
+      }
     }
     seen.add(id);
     answers.push({ id, value });

@@ -31,6 +31,16 @@ describe("sanitizeHumanizedDocuments", () => {
     expect(result?.coverLetter).toBe("Lettre\n\nfluide");
   });
 
+  it("nettoie les tics d'écriture IA des documents humanisés", () => {
+    const result = sanitizeHumanizedDocuments({
+      summary: "Il convient de noter que cette expérience est cruciale.",
+      coverLetter: "Je me permets de vous adresser ma candidature — une synergie avec vos besoins.",
+    });
+    expect(result?.summary).toBe("Cette expérience est importante.");
+    expect(result?.coverLetter).toContain("Je vous adresse ma candidature");
+    expect(result?.coverLetter).not.toContain("synergie");
+  });
+
   it("refuse une réponse vide ou invalide", () => {
     expect(sanitizeHumanizedDocuments({})).toBeNull();
     expect(sanitizeHumanizedDocuments("texte")).toBeNull();
@@ -103,6 +113,12 @@ describe("buildPreparationMessages", () => {
     const interview = buildPreparationMessages({ ...base, kind: "interview" });
     expect(interview[1].content).not.toContain("documentsActuels");
     expect(interview[0].content).toContain("pitch");
+  });
+
+  it("injecte les règles de style humain dans les trois prompts", () => {
+    for (const kind of ["humanize", "interview", "hiring_test"] as const) {
+      expect(buildPreparationMessages({ ...base, kind })[0].content).toContain("Wikipédia:Signs of AI writing");
+    }
   });
 
   it("propose un prompt spécifique aux tests d'embauche", () => {

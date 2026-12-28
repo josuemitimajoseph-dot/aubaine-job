@@ -85,6 +85,22 @@ describe("sanitizeAnswers", () => {
     expect(sanitizeAnswers({ answers: [{ id: "f3", value: "Doctorat" }] }, fields)).toEqual([]);
   });
 
+  it("nettoie les tics IA des réponses rédactionnelles sans toucher aux identités", () => {
+    const result = sanitizeAnswers({
+      answers: [
+        { id: "f1", value: "Crucial Delve" },
+        { id: "f2", value: "Il convient de noter que je suis un professionnel chevronné et une synergie." },
+      ],
+    }, [
+      { id: "f1", label: "Nom complet", type: "text" },
+      { id: "f2", label: "Lettre de motivation", type: "textarea" },
+    ], true);
+    expect(result).toEqual([
+      { id: "f1", value: "Crucial Delve" },
+      { id: "f2", value: "Je suis un professionnel chevronné et une collaboration." },
+    ]);
+  });
+
   it("normalise les identifiants préfixés et les dates lisibles", () => {
     expect(sanitizeAnswers({ answers: [{ id: "field_04", value: "15/03/2026" }] }, [
       { id: "f4", label: "Date", type: "date" },
@@ -156,5 +172,6 @@ describe("buildMessages", () => {
     expect(payload.profil["adresse e-mail"]).toBeUndefined();
     expect(payload.champs).toHaveLength(5);
     expect(messages[0].content).toContain("JSON");
+    expect(messages[0].content).toContain("Wikipédia:Signs of AI writing");
   });
 });

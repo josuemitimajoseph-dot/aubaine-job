@@ -11,6 +11,7 @@ import { importCvWithAi, readCvFile } from "../lib/cv-import";
 
 
 import { PageHeading, formatDate } from "../components/ui";
+import { AiWritingAudit } from "../components/AiWritingAudit";
 import { useI18n } from "../lib/i18n";
 
 
@@ -176,6 +177,12 @@ export function CvPage({
                 <summary>Voir l’expérience extraite</summary>
                 <pre>{result.profile.experience || "Aucune expérience détectée."}</pre>
               </details>
+              <AiWritingAudit compact text={[
+                result.profile.headline, result.profile.summary, result.profile.experience,
+                result.profile.education, result.profile.certifications,
+                result.profile.otherQualifications, result.profile.skills,
+                result.profile.languages, result.profile.achievements,
+              ].filter(Boolean).join("\n")} />
               <label className="cv-replace">
                 <input type="checkbox" checked={replaceExisting} onChange={(event) => setReplaceExisting(event.target.checked)} />
                 Remplacer aussi les champs déjà remplis dans mon profil

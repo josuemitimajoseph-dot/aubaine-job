@@ -12,6 +12,8 @@ import {
 import { duplicateOfferMessage, findDuplicateOffer } from "../lib/offer-duplicate";
 import { createAtsPack, createAtsZip } from "../lib/ats-export";
 import { Field, PageHeading } from "../components/ui";
+import { AiWritingAudit } from "../components/AiWritingAudit";
+import { cleanProse } from "../lib/ai-writing";
 import { useI18n } from "../lib/i18n";
 import { blankApplication } from "../lib/application-record";
 
@@ -802,7 +804,7 @@ function DossierSection({ application, dossier }: { application: ApplicationReco
     const body = [
       "Bonjour,",
       "",
-      dossier.coverLetter || dossier.recruiterMessage || "Je vous adresse ma candidature pour ce poste.",
+      cleanProse(dossier.coverLetter || dossier.recruiterMessage) || "Je vous adresse ma candidature pour ce poste.",
       "",
       "Cordialement,",
       dossier.fullName,
@@ -832,6 +834,11 @@ function DossierSection({ application, dossier }: { application: ApplicationReco
         <p><strong>Autres qualifications :</strong> {dossier.otherQualifications || "Aucune qualification complémentaire renseignée"}</p>
         <p><strong>Lettre :</strong> {dossier.coverLetter ? "Présente" : "Manquante"}</p>
       </div>
+      <AiWritingAudit compact text={[
+        dossier.headline, dossier.summary, dossier.experience, dossier.education,
+        dossier.certifications, dossier.otherQualifications, dossier.skills,
+        dossier.languages, dossier.achievements, dossier.coverLetter, dossier.recruiterMessage,
+      ].filter(Boolean).join("\n")} />
       {dossier.missing.length > 0 && (
         <div className="dossier-checklist" role="status">
           <strong>À compléter dans le Profil maître, Mes CVs ou le brouillon :</strong>
@@ -917,6 +924,15 @@ function AdaptationCard({
           </ul>
         </details>
       )}
+      <AiWritingAudit text={[
+        adaptation.headline, adaptation.summary, adaptation.skills, adaptation.experience,
+        adaptation.education, adaptation.coverLetter, ...adaptation.interviewQuestions,
+        kit?.humanized?.summary, kit?.humanized?.coverLetter, kit?.interview?.pitch,
+        ...(kit?.interview?.qa.flatMap((item) => [item.question, item.answer]) ?? []),
+        ...(kit?.interview?.questionsToAsk ?? []),
+        ...(kit?.hiringTest?.tests.flatMap((item) => [item.name, item.description, ...item.examples]) ?? []),
+        ...(kit?.hiringTest?.tips ?? []),
+      ].filter(Boolean).join("\n")} />
 
       {/* Préparation complète : humanisation, entretien, tests d'embauche. */}
       <div className="prep-panel">

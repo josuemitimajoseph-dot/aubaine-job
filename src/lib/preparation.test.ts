@@ -29,6 +29,14 @@ describe("serializePreparation / parsePreparationKit", () => {
     expect(restored?.updatedAt).toBe("2026-12-02T10:00:00.000Z");
   });
 
+  it("nettoie les tics d'écriture IA d'un kit déjà stocké", () => {
+    const restored = parsePreparationKit({
+      updatedAt: "2026-12-02T10:00:00.000Z",
+      humanized: { summary: "Il convient de noter que ce profil crucial est fiable.", coverLetter: "" },
+    });
+    expect(restored?.humanized?.summary).toBe("Ce profil important est fiable.");
+  });
+
   it("renvoie un tableau vide sans kit", () => {
     expect(serializePreparation(undefined)).toEqual([]);
     expect(serializePreparation({ updatedAt: "" })).toEqual([]);

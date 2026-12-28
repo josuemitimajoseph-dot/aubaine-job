@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { detectAiWriting } from "../src/lib/ai-writing";
 import {
   buildCvAdaptationMessages,
   buildCvImportMessages,
@@ -67,23 +68,39 @@ describe("sanitizeAdaptationResult", () => {
     expect(sanitizeAdaptationResult({})).toBeNull();
     expect(sanitizeAdaptationResult("texte")).toBeNull();
   });
+
+  it("nettoie les tics d'écriture IA sans altérer les faits ni l'identité", () => {
+    const result = sanitizeAdaptationResult({
+      headline: "Analyste de données — OMS | 2023 — 2025",
+      summary: "Il convient de noter que ce profil crucial joue un rôle clé dans la qualité des données.",
+      coverLetter: "Je me permets de vous adresser ma candidature. Non seulement j'utilise DHIS2, mais aussi Kobo.",
+    });
+    expect(result?.headline).toBe("Analyste de données — OMS | 2023 — 2025");
+    expect(result?.summary).not.toContain("Il convient de noter");
+    expect(result?.summary).toContain("important");
+    expect(result?.coverLetter).toContain("Je vous adresse ma candidature");
+    // Les parallélismes négatifs sont signalés par l'audit plutôt que réécrits automatiquement.
+    expect(detectAiWriting(result?.coverLetter ?? "").counts.parallelism).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("invites CV", () => {
-  it("interdit explicitement d’inventer des faits", () => {
+  it("interdit explicitement d'inventer des faits et les tics d'écriture IA", () => {
     const [system, user] = buildCvImportMessages({ text: "CV de test", hasPdf: false });
     expect(system.role).toBe("system");
     expect(system.content).toContain("N'invente aucune information");
+    expect(system.content).toContain("Wikipédia:Signs of AI writing");
     expect(system.content).toContain('"certifications"');
     expect(user.content).toContain("CV de test");
   });
 
-  it("transmet le profil, le CV et l’offre pour l’adaptation", () => {
-    const [, user] = buildCvAdaptationMessages({
+  it("transmet le profil, le CV et l'offre pour l'adaptation", () => {
+    const [system, user] = buildCvAdaptationMessages({
       profile: { fullName: "Grâce", skills: "Excel" },
       cvText: "Expérience vérifiée",
       job: { title: "Chargé de projet", company: "Entreprise A", description: "Missions" },
     });
+    expect(system.content).toContain("Wikipédia:Signs of AI writing");
     const payload = JSON.parse(user.content) as Record<string, Record<string, string>>;
     expect(payload.profil.fullName).toBe("Grâce");
     expect(payload.cv).toBe("Expérience vérifiée");

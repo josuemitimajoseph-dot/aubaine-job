@@ -333,7 +333,7 @@ async function handleFill(request: Request, env: Env): Promise<Response> {
     );
   }
 
-  const aiAnswers = sanitizeAnswers(parseModelJson(text), fields);
+  const aiAnswers = sanitizeAnswers(parseModelJson(text), fields, true);
   // L'IA prioritaire, le profil vérifié comble les champs d'identité manquants.
   const merged = [...aiAnswers];
   const seen = new Set(aiAnswers.map((answer) => answer.id));

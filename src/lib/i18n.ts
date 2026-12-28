@@ -148,6 +148,13 @@ const fr = {
   "settings.languageLabel": "Langue",
   "settings.languageFr": "Français",
   "settings.languageEn": "English",
+
+  // Contrôle anti-tics d'écriture IA
+  "aiWriting.title": "Contrôle anti-tics IA",
+  "aiWriting.clean": "Aucun tic détecté",
+  "aiWriting.score": ({ score, count }) => `Score ${score}/100 · ${count} tic${Number(count) > 1 ? "s" : ""} relevé${Number(count) > 1 ? "s" : ""}`,
+  "aiWriting.note": "Contrôle fondé sur Wikipédia:Signs of AI writing. Les documents exportés sont nettoyés automatiquement avant génération.",
+  "aiWriting.example": "Exemple relevé : « {match} »",
 } as const satisfies Record<string, Message>;
 
 type MessageKey = keyof typeof fr;
@@ -276,6 +283,12 @@ const en: Record<MessageKey, Message> = {
   "settings.languageLabel": "Language",
   "settings.languageFr": "Français",
   "settings.languageEn": "English",
+
+  "aiWriting.title": "AI-writing check",
+  "aiWriting.clean": "No AI-writing patterns detected",
+  "aiWriting.score": ({ score, count }) => `Score ${score}/100 · ${count} pattern${Number(count) > 1 ? "s" : ""} flagged`,
+  "aiWriting.note": "Based on Wikipedia:Signs of AI writing. Exported documents are cleaned automatically before generation.",
+  "aiWriting.example": "Flagged example: “{match}”",
 };
 
 export const MESSAGE_KEYS = Object.keys(fr) as MessageKey[];
