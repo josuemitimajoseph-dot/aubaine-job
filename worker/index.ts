@@ -77,8 +77,11 @@ interface Env {
   RATE_LIMIT_KV?: OrganizationKv;
 }
 
-/** Modèles Gemini essayés dans l'ordre. Les plus rapides d'abord, le plus puissant en secours. */
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.8-flash"];
+/**
+ * Seul modèle Gemini vérifié opérationnel. En cas de quota/indisponibilité, le relais
+ * passe directement aux modèles Cloudflare Workers AI, sans attendre les anciens modèles expirés.
+ */
+const GEMINI_MODELS = ["gemini-3.5-flash-lite"];
 const CLOUDFLARE_MODELS = [
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/meta/llama-3.1-8b-instruct",
@@ -181,7 +184,15 @@ function coolDown(key: string, durationMs: number): void {
   modelCooldown.set(key, Date.now() + durationMs);
 }
 
-async function verifyUser(request: Request, env: Env): Promise<{ id: string } | null> {
+/** Seul administrateur : le propriétaire (accès permanent, sans demande). */
+const OWNER_EMAILS = ["josuemitimajoseph@gmail.com", "mitimajomjobin@gmail.com"];
+
+/**
+ * Authentifie l'utilisateur ET vérifie qu'il est autorisé à utiliser l'application :
+ * propriétaire ou compte approuvé dans public.access_requests. Les comptes non approuvés
+ * sont refusés (401) même avec un jeton valide, pour tous les endpoints métier.
+ */
+async function verifyUser(request: Request, env: Env): Promise<{ id: string; email: string } | null> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
@@ -192,8 +203,26 @@ async function verifyUser(request: Request, env: Env): Promise<{ id: string } | 
     },
   });
   if (!response.ok) return null;
-  const user = (await response.json()) as { id?: unknown };
-  return typeof user.id === "string" ? { id: user.id } : null;
+  const user = (await response.json()) as { id?: unknown; email?: unknown };
+  if (typeof user.id !== "string") return null;
+  const email = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+  if (OWNER_EMAILS.includes(email)) return { id: user.id, email };
+  if (!email) return null;
+  const approvalUrl = `${env.SUPABASE_URL}/rest/v1/access_requests?select=email&email=eq.${encodeURIComponent(email)}&status=eq.approved&limit=1`;
+  try {
+    const approval = await fetch(approvalUrl, {
+      headers: {
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!approval.ok) return null;
+    const rows = (await approval.json()) as unknown;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+  } catch {
+    return null;
+  }
+  return { id: user.id, email };
 }
 
 async function runGemini(
@@ -724,6 +753,8 @@ const FETCH_USER_AGENT =
 
 /** Importe une offre depuis un lien : lecture directe, puis secours pour les pages rendues par JavaScript. */
 async function handleImportUrl(request: Request, env: Env): Promise<Response> {
+  const user = await verifyUser(request, env);
+  if (!user) return json({ error: "Accès refusé. Connectez-vous avec un compte autorisé par le propriétaire." }, 401);
   const ip = request.headers.get("cf-connecting-ip") ?? "anon";
   if (!(await rateLimit(env, `import:${ip}`))) {
     return json({ error: "Limite d’import atteinte. Réessayez dans un instant." }, 429);
@@ -872,17 +903,6 @@ async function handleParseOfferText(request: Request, env: Env): Promise<Respons
   return json({ ...parsed, contactEmail, provider: generated.provider, model: generated.model });
 }
 
-/** Authentifie un visiteur sans l’obliger à se connecter (lecture publique des offres). */
-async function verifyOptionalUser(request: Request, env: Env): Promise<{ id: string } | null> {
-  const header = request.headers.get("authorization") ?? "";
-  if (!header.toLowerCase().startsWith("bearer ")) return null;
-  try {
-    return await verifyUser(request, env);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Offres publiées par les entreprises, ONG, associations, écoles, coopératives
  * et communautés. Lecture publique ; publication et suppression authentifiées.
@@ -892,8 +912,9 @@ async function handleOrganizationOffers(request: Request, env: Env, url: URL): P
   const kv = env.RATE_LIMIT_KV;
   const basePath = url.pathname.replace(/\/+$/, "");
   if (request.method === "GET" && basePath === "/api/org/offers") {
+    const viewer = await verifyUser(request, env);
+    if (!viewer) return json({ error: "Accès refusé. Connectez-vous avec un compte autorisé par le propriétaire." }, 401);
     if (!kv) return json({ error: "Les offres des organisations sont momentanément indisponibles." }, 503);
-    const viewer = await verifyOptionalUser(request, env);
     try {
       const offers = await listOrganizationOffers(kv, viewer?.id);
       return json({ offers, total: offers.length, storage: "kv" });
@@ -904,7 +925,7 @@ async function handleOrganizationOffers(request: Request, env: Env, url: URL): P
 
   if (request.method === "POST" && basePath === "/api/org/offers") {
     const user = await verifyUser(request, env);
-    if (!user) return json({ error: "Connectez-vous pour publier une offre." }, 401);
+    if (!user) return json({ error: "Accès refusé. Connectez-vous avec un compte autorisé par le propriétaire." }, 401);
     if (!(await rateLimit(env, user.id))) return json({ error: "Limite de publications atteinte. Réessayez plus tard." }, 429);
     if (!kv) return json({ error: "La publication en ligne est momentanément indisponible. Réessayez plus tard." }, 503);
     const raw = await request.text();
@@ -940,7 +961,7 @@ async function handleOrganizationOffers(request: Request, env: Env, url: URL): P
 
   if (request.method === "DELETE" && basePath.startsWith("/api/org/offers/")) {
     const user = await verifyUser(request, env);
-    if (!user) return json({ error: "Connectez-vous pour gérer vos offres publiées." }, 401);
+    if (!user) return json({ error: "Accès refusé. Connectez-vous avec un compte autorisé par le propriétaire." }, 401);
     if (!(await rateLimit(env, user.id))) return json({ error: "Limite d’actions atteinte. Réessayez plus tard." }, 429);
     if (!kv) return json({ error: "La suppression en ligne est momentanément indisponible." }, 503);
     const id = basePath.slice("/api/org/offers/".length);

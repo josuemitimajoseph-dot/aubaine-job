@@ -2,11 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Building2, Compass, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { ACCOUNT_ROLE_OPTIONS, type AccountRole } from "../lib/account-role";
 import { translateAuthError } from "../lib/auth-errors";
+import { buildAccessRequestMessage, mailtoRequestLink, whatsappRequestLink } from "../lib/access-control";
 import { supabase } from "../lib/supabase";
 
 export type AuthMode = "signin" | "signup" | "reset";
 
-export function AuthScreen({ error: initialError = "", onGuest }: { error?: string; onGuest?: () => void }) {
+export function AuthScreen({ error: initialError = "" }: { error?: string }) {
   const [mode, setMode] = useState<AuthMode>("signin");
   const [role, setRole] = useState<AccountRole>("candidate");
   const [fullName, setFullName] = useState("");
@@ -99,12 +100,12 @@ export function AuthScreen({ error: initialError = "", onGuest }: { error?: stri
   const title = mode === "signin"
     ? "Retrouvez votre espace."
     : mode === "signup"
-      ? "Créez votre espace."
+      ? "Créez votre compte."
       : "Réinitialisez votre mot de passe.";
   const subtitle = mode === "signin"
-    ? "Candidats, entreprises, ONG, écoles et communautés : retrouvez votre espace."
+    ? "AUBAINE JOB est une application privée : connectez-vous avec un compte autorisé par le propriétaire."
     : mode === "signup"
-      ? "Gratuit et ouvert à tous : candidats, entreprises et toutes les communautés."
+      ? "Créez votre compte, puis demandez l’autorisation d’accès au propriétaire. L’accès n’est ouvert qu’après son approbation."
       : "Saisissez votre adresse e-mail pour recevoir un lien sécurisé.";
 
   return (
@@ -207,14 +208,27 @@ export function AuthScreen({ error: initialError = "", onGuest }: { error?: stri
               ? "Première visite ? Créer un compte"
               : "Déjà un compte ? Se connecter"}
         </button>
-        {onGuest && (
-          <div className="auth-guest">
-            <button type="button" className="button button-outline auth-guest-button" onClick={onGuest}>
-              Découvrir sans compte
-            </button>
-            <p>Accès libre aux offres des organisations et aux outils de découverte. La recherche approfondie et la publication en ligne nécessitent un compte gratuit.</p>
-          </div>
-        )}
+        <div className="auth-guest">
+          <a
+            className="button button-outline auth-guest-button"
+            href={whatsappRequestLink(buildAccessRequestMessage({ email, fullName }))}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Demander mon code d’accès sur WhatsApp
+          </a>
+          <a
+            className="button button-outline auth-guest-button"
+            href={mailtoRequestLink(buildAccessRequestMessage({ email, fullName }))}
+          >
+            Demander mon code d’accès par e-mail
+          </a>
+          <p>
+            L’accès à AUBAINE JOB et aux autres applications AUBAINE se fait uniquement sur autorisation
+            du propriétaire. Créez votre compte, puis demandez votre code d’accès : il vous est transmis
+            par WhatsApp ou par e-mail.
+          </p>
+        </div>
         <p className="auth-privacy"><ShieldCheck size={15} /> Vos données restent isolées dans votre espace.</p>
         <p className="auth-contact">
           Besoin d’aide ? <a href="mailto:aubaineservice6@gmail.com">aubaineservice6@gmail.com</a>
@@ -234,7 +248,7 @@ export function AuthScreen({ error: initialError = "", onGuest }: { error?: stri
           <li><Building2 size={18} /><div><strong>Aubaine Talent</strong><span>SIRH, présences, paie et marketplace de talents vérifiés.</span></div></li>
           <li><ShieldCheck size={18} /><div><strong>Vous gardez le contrôle</strong><span>Aucune candidature envoyée sans votre accord explicite.</span></div></li>
         </ul>
-        <div className="auth-story-foot">AUBAINE JOB · Ouvert aux talents, entreprises et communautés</div>
+        <div className="auth-story-foot">AUBAINE JOB · Accès privé sur autorisation du propriétaire</div>
       </aside>
       </div>
     </div>

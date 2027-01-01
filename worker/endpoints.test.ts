@@ -52,11 +52,19 @@ const validOffer: OrganizationOfferInput = {
 const auth = (token = "token-user-1") => ({ authorization: `Bearer ${token}` });
 
 function supabaseResponse(url: string, init?: RequestInit): Response | null {
-  if (!url.startsWith("https://supabase.example/auth/v1/user")) return null;
   const header = new Headers(init?.headers).get("authorization") ?? "";
-  if (header === "Bearer token-user-1") return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
-  if (header === "Bearer token-user-2") return new Response(JSON.stringify({ id: "user-2" }), { status: 200 });
-  return new Response("{}", { status: 401 });
+  if (url.startsWith("https://supabase.example/auth/v1/user")) {
+    if (header === "Bearer token-user-1") return new Response(JSON.stringify({ id: "user-1", email: "user1@example.com" }), { status: 200 });
+    if (header === "Bearer token-user-2") return new Response(JSON.stringify({ id: "user-2", email: "user2@example.com" }), { status: 200 });
+    if (header === "Bearer token-user-3") return new Response(JSON.stringify({ id: "user-3", email: "user3@example.com" }), { status: 200 });
+    return new Response("{}", { status: 401 });
+  }
+  if (url.startsWith("https://supabase.example/rest/v1/access_requests")) {
+    if (header === "Bearer token-user-1") return new Response(JSON.stringify([{ email: "user1@example.com" }]), { status: 200 });
+    if (header === "Bearer token-user-2") return new Response(JSON.stringify([{ email: "user2@example.com" }]), { status: 200 });
+    return new Response(JSON.stringify([]), { status: 200 });
+  }
+  return null;
 }
 
 function stubFetch(feed: (url: string, init?: RequestInit) => Response | null = () => null) {
@@ -114,8 +122,15 @@ afterEach(() => {
 });
 
 describe("API des offres des organisations", () => {
-  it("lit publiquement les offres et répond 503 sans stockage configuré", async () => {
-    const withoutKv = await handleRequest(new Request("https://aubaine-job.example/api/org/offers"), makeEnv());
+  it("réserve la lecture aux comptes approuvés et répond 503 sans stockage configuré", async () => {
+    vi.stubGlobal("fetch", stubFetch());
+    const anonymous = await handleRequest(new Request("https://aubaine-job.example/api/org/offers"), makeEnv());
+    expect(anonymous.status).toBe(401);
+
+    const unapproved = await handleRequest(new Request("https://aubaine-job.example/api/org/offers", { headers: auth("token-user-3") }), makeEnv());
+    expect(unapproved.status).toBe(401);
+
+    const withoutKv = await handleRequest(new Request("https://aubaine-job.example/api/org/offers", { headers: auth() }), makeEnv());
     expect(withoutKv.status).toBe(503);
 
     const kv = new MemoryKv();
@@ -123,7 +138,7 @@ describe("API des offres des organisations", () => {
       id: "11111111-1111-4111-8111-111111111111",
       title: "Offre publique",
     })));
-    const response = await handleRequest(new Request("https://aubaine-job.example/api/org/offers"), makeEnv(kv));
+    const response = await handleRequest(new Request("https://aubaine-job.example/api/org/offers", { headers: auth() }), makeEnv(kv));
     expect(response.status).toBe(200);
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
     const payload = await response.json() as { offers: Array<Record<string, unknown>>; total: number; storage: string };
@@ -171,9 +186,7 @@ describe("API des offres des organisations", () => {
     expect(stored.ownerId).toBe("user-1");
 
     const anonymous = await handleRequest(new Request("https://aubaine-job.example/api/org/offers"), env);
-    const anonymousPayload = await anonymous.json() as { offers: Array<Record<string, unknown>> };
-    expect(anonymousPayload.offers[0]).toMatchObject({ id, mine: false });
-    expect(anonymousPayload.offers[0]).not.toHaveProperty("ownerId");
+    expect(anonymous.status).toBe(401);
 
     const owner = await handleRequest(new Request("https://aubaine-job.example/api/org/offers", { headers: auth() }), env);
     expect((await owner.json() as { offers: Array<{ mine: boolean }> }).offers[0].mine).toBe(true);

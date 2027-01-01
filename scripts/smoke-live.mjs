@@ -58,13 +58,10 @@ try {
   const parseText = await get("/api/offers/parse-text", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   check("/api/offers/parse-text refusé sans session (401)", parseText.status === 401, `HTTP ${parseText.status}`);
 
-  const publicOffers = await get("/api/org/offers");
-  const publicBody = await publicOffers.json().catch(() => null);
-  check(
-    "/api/org/offers lisible publiquement (200)",
-    publicOffers.status === 200 && Array.isArray(publicBody?.offers),
-    `HTTP ${publicOffers.status}`,
-  );
+  const offers = await get("/api/org/offers");
+  check("/api/org/offers refusé sans session (401)", offers.status === 401, `HTTP ${offers.status}`);
+  const importUrl = await get("/api/offers/import-url", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  check("/api/offers/import-url refusé sans session (401)", importUrl.status === 401, `HTTP ${importUrl.status}`);
   const publishOffer = await get("/api/org/offers", {
     method: "POST",
     headers: { "content-type": "application/json" },

@@ -839,3 +839,63 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* ---------------- Accès privé sur autorisation (31/12/2026) ---------------- */
+.access-status { display: flex; gap: 10px; align-items: flex-start; padding: 12px 13px; margin: 0 0 14px; border: 1px solid #e2d7bd; border-radius: 8px; background: #fbf6e8; color: #6b5320; font-size: 12px; line-height: 1.55; }
+.access-status svg { flex: none; margin-top: 1px; }
+.access-contact { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-top: 11px; }
+.access-contact .button { flex: 1 1 180px; justify-content: center; gap: 7px; }
+.access-panel textarea, .auth-panel textarea { width: 100%; padding: 10px 11px; border: 1px solid #d7e0e6; border-radius: 6px; font: inherit; font-size: 12px; color: #22394b; background: #fff; resize: vertical; }
+.access-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 0 0 16px; }
+.access-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.access-list { display: grid; gap: 11px; }
+.access-card { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 15px 17px; border: 1px solid #dde5ea; border-left: 4px solid #c7d2da; border-radius: 9px; background: #fff; }
+.access-card-pending { border-left-color: #c9962e; background: #fffdf7; }
+.access-card-approved { border-left-color: #2f8a63; }
+.access-card-refused { border-left-color: #b65a48; background: #fffaf8; }
+.access-card-main { flex: 1 1 320px; min-width: 0; }
+.access-card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 5px; }
+.access-card-head strong { color: #1e3549; font-size: 14px; overflow-wrap: anywhere; }
+.access-badge { padding: 2px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.access-badge-pending { color: #7a5a13; background: #f7e9c4; }
+.access-badge-approved { color: #1f6245; background: #dcf1e5; }
+.access-badge-refused { color: #8c3a2b; background: #f8dfd9; }
+.access-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: #6d7e8b; font-size: 11px; overflow-wrap: anywhere; }
+.access-reason { margin: 8px 0 0; color: #33495a; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.access-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.access-actions .button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Code d'accès propriétaire (31/12/2026) */
+.access-badge-code { color: #1f4f7a; background: #dbeaf7; }
+.access-delivery { flex: 1 1 100%; padding: 13px 14px; border: 1px dashed #b9cbd8; border-radius: 8px; background: #f6fafc; }
+.access-delivery-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #1e3549; font-size: 13px; }
+.access-code-value { padding: 3px 10px; border-radius: 6px; background: #24594a; color: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; font-weight: 700; letter-spacing: .08em; }
+.access-delivery p { margin: 8px 0; color: #3c5262; font-size: 12px; line-height: 1.55; }
+.access-delivery-message { margin: 8px 0; padding: 10px 11px; border: 1px solid #dbe5ea; border-radius: 6px; background: #fff; color: #22394b; font: inherit; font-size: 11px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.access-delivery-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.access-delivery-actions .button { display: inline-flex; align-items: center; gap: 6px; }
+.access-delivery small { display: block; margin-top: 8px; color: #6d7e8b; font-size: 11px; line-height: 1.5; }
+.access-delivery .button-disabled, .access-delivery .button-disabled:hover { opacity: .5; cursor: not-allowed; pointer-events: auto; }
+
+/* Génération automatique de code propriétaire (01/01/2027) */
+.access-new-user { margin: 0 0 16px; padding: 15px 17px; border: 1px solid #cfdde6; border-radius: 10px; background: #f7fafc; display: grid; gap: 12px; }
+.access-new-user-head strong { display: inline-flex; align-items: center; gap: 7px; color: #1e3549; font-size: 14px; }
+.access-new-user-head p { margin: 6px 0 0; color: #4f6371; font-size: 12px; line-height: 1.55; }
+.access-new-user-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.access-new-user > .button { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Code d'accès côté utilisateur (01/01/2027) */
+.access-code-box { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px 13px; border: 1px solid #d7e2e8; border-radius: 8px; background: #f7fafc; }
+.access-code-box strong { display: inline-flex; align-items: center; gap: 6px; color: #1e3549; font-size: 12px; }
+.access-code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.access-code-row input { flex: 1 1 150px; min-width: 0; min-height: 42px; padding: 9px 11px; border: 1px solid #c9d7e0; border-radius: 7px; background: #fff; color: #1e3549; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.access-code-row .button { flex: 1 1 150px; justify-content: center; }
+.access-code-box small { color: #5f7280; font-size: 11px; line-height: 1.5; }
+@media (max-width: 520px) { .access-code-row { flex-direction: column; } .access-code-row input, .access-code-row .button { flex: 1 1 auto; width: 100%; } }
+
+/* Dernière étape Supabase côté propriétaire (01/01/2027) */
+.access-setup { margin: 0 0 16px; padding: 15px 17px; border: 1px solid #d9b65c; border-radius: 10px; background: #fff9e8; color: #5d4715; display: grid; gap: 8px; font-size: 13px; line-height: 1.6; }
+.access-setup strong { display: inline-flex; align-items: center; gap: 7px; color: #3f3009; font-size: 14px; }
+.access-setup p { margin: 0; }
+.access-setup ol { margin: 0; padding-left: 20px; display: grid; gap: 5px; }
+.access-setup code { padding: 1px 5px; border-radius: 4px; background: #f3e6bd; font-size: 12px; word-break: break-all; }

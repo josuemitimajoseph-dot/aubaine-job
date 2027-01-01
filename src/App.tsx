@@ -11,7 +11,6 @@ import {
   Files,
   GraduationCap,
   LayoutDashboard,
-  LogIn,
   LogOut,
   Menu,
   Search,
@@ -36,7 +35,6 @@ import {
   deleteRemoteApplication,
   deleteRemoteCvAdaptation,
   deleteRemoteCvDocument,
-  createBlankWorkspace,
   getLocalWorkspace,
   loadRemoteWorkspace,
   persistLocalWorkspace,
@@ -51,12 +49,21 @@ import { discoverJobs, discoveredJobToApplication } from "./lib/job-discovery";
 import { duplicateOfferMessage, findDuplicateOffer } from "./lib/offer-duplicate";
 import { translateAuthError } from "./lib/auth-errors";
 import { initialAuthHash, supabase } from "./lib/supabase";
+import {
+  isAccessAllowed,
+  markSessionEpoch,
+  resolveAccessState,
+  shouldForceSignOut,
+  type AccessState,
+} from "./lib/access-control";
 import { OverviewPage } from "./pages/OverviewPage";
 import { FormationPage } from "./pages/FormationPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AuthScreen, PasswordRecoveryScreen } from "./pages/AuthScreens";
+import { AccessGateScreen } from "./pages/AccessGate";
+import { AccessRequestsPage } from "./pages/AccessRequestsPage";
 import { ApplicationsPage } from "./pages/ApplicationsPage";
 import { CvPage } from "./pages/CvPage";
 import { SearchPage } from "./pages/SearchPage";
@@ -105,8 +112,9 @@ function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState | null>(null);
   const [section, setSection] = useState<AppSection>("overview");
   const [isLocalMode] = useState(!supabase);
-  // Accès invité : découverte sans compte lorsque Supabase est configuré (données en mémoire uniquement).
-  const [guestMode, setGuestMode] = useState(false);
+  // Accès privé (décision du 31/12/2026) : aucun mode invité. Chaque compte connecté doit
+  // être le propriétaire ou avoir été explicitement approuvé par lui.
+  const [access, setAccess] = useState<AccessState | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(supabase));
   const [loadError, setLoadError] = useState("");
   const [authLinkError] = useState(() => {
@@ -121,12 +129,8 @@ function App() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [autoSettings, setAutoSettings] = useState<AutoPilotSettings>(() => loadAutoPilot());
   const autoRunning = useRef(false);
-  const isGuest = Boolean(supabase) && !user && guestMode;
-  const enterGuestMode = () => {
-    setGuestMode(true);
-    setSection("overview");
-    setWorkspace(createBlankWorkspace());
-  };
+  const accessAllowed = !supabase || isAccessAllowed(access?.status);
+  const isOwner = Boolean(supabase && user) && access?.status === "owner";
 
   useEffect(() => {
     const client = supabase;
@@ -146,6 +150,21 @@ function App() {
 
     let active = true;
     const initialize = async () => {
+      // Déconnexion générale : tout navigateur connecté avant la décision d'accès privé
+      // est déconnecté à sa première visite. Le marqueur évite de répéter l'opération.
+      if (shouldForceSignOut()) {
+        try {
+          await client.auth.signOut({ scope: "local" });
+        } catch {
+          // Session déjà absente ou stockage inaccessible.
+        }
+        markSessionEpoch();
+        if (!active) return;
+        setUser(null);
+        setAccess(null);
+        setIsLoading(false);
+        return;
+      }
       const { data, error } = await client.auth.getSession();
       if (!active) return;
       if (error) setLoadError(translateAuthError(error.message));
@@ -154,9 +173,9 @@ function App() {
     };
     void initialize();
     const { data } = client.auth.onAuthStateChange((event, session) => {
+      if (shouldForceSignOut()) return;
       setUser(session?.user ?? null);
       setLoadError("");
-      if (session?.user) setGuestMode(false);
       if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
     });
     return () => {
@@ -165,8 +184,37 @@ function App() {
     };
   }, []);
 
+  // Statut d'accès du compte connecté : propriétaire, approuvé, en attente, refusé ou inconnu.
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    if (!user) {
+      setAccess(null);
+      return;
+    }
+    let active = true;
+    setAccess(null);
+    void resolveAccessState(client, user.email).then((state) => {
+      if (active) setAccess(state);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const refreshAccess = async () => {
+    if (!supabase || !user) return;
+    const next = await resolveAccessState(supabase, user.email);
+    setAccess(next);
+    if (isAccessAllowed(next.status)) setToast("Accès accordé. Ouverture de votre espace…");
+  };
+
   useEffect(() => {
     if (!supabase || !user) return;
+    if (!accessAllowed) {
+      setWorkspace(null);
+      return;
+    }
     let active = true;
     setWorkspace(null);
     setIsLoading(true);
@@ -186,7 +234,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, accessAllowed]);
 
   useEffect(() => {
     if (!toast) return;
@@ -231,8 +279,7 @@ function App() {
           ...current,
           applications: [updated, ...current.applications.filter((item) => item.id !== updated.id)],
         };
-        // L’espace invité reste en mémoire : il ne touche jamais aux données locales d’un autre utilisateur.
-        if (next && !isGuest) persistLocalWorkspace({ ...next, demoMode: next.applications.some((item) => item.isDemo) });
+        if (next) persistLocalWorkspace({ ...next, demoMode: next.applications.some((item) => item.isDemo) });
         return next;
       });
     }
@@ -413,18 +460,12 @@ function App() {
 
   const signOut = async () => {
     if (!supabase) return;
-    if (isGuest) {
-      setGuestMode(false);
-      setWorkspace(null);
-      setSection("overview");
-      setToast("Vous avez quitté l’accès invité.");
-      return;
-    }
     const { error } = await supabase.auth.signOut();
     if (error) setLoadError(`Déconnexion impossible : ${error.message}`);
     else {
-      setGuestMode(false);
+      setAccess(null);
       setWorkspace(null);
+      setSection("overview");
       setToast("Vous êtes déconnecté·e.");
     }
   };
@@ -442,13 +483,28 @@ function App() {
       />
     );
   }
+  if (supabase && !user) {
+    return <AuthScreen error={loadError || authLinkError} />;
+  }
+  if (supabase && user && !access) {
+    return <div className="loading-screen" role="status">Vérification de votre accès…</div>;
+  }
+  if (supabase && user && access && !isAccessAllowed(access.status)) {
+    return (
+      <AccessGateScreen
+        state={access}
+        fullName={typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : ""}
+        onRefresh={refreshAccess}
+        onSignOut={signOut}
+      />
+    );
+  }
   if (loadError && !workspace && (user || !supabase)) {
     return (
       <div className="error-screen">
         <div className="error-mark"><CircleHelp size={24} /></div>
         <h1>Votre espace n’a pas pu être ouvert</h1>
         <p>{loadError}</p>
-        {supabase && !user && <AuthScreen error={authLinkError} />}
         {user && (
           <div className="error-actions">
             <button className="button button-primary" onClick={() => window.location.reload()}>Réessayer</button>
@@ -458,14 +514,16 @@ function App() {
       </div>
     );
   }
-  if (supabase && !user && !guestMode) {
-    return <AuthScreen error={loadError || authLinkError} onGuest={enterGuestMode} />;
-  }
   if (!workspace) {
     return <div className="loading-screen" role="status">{t("shell.loadingWorkspace")}</div>;
   }
 
-  const activeEntry = [...navigation, ...talentNavigation, ...formationNavigation].find((item) => item.id === section);
+  const activeEntry = [
+    ...navigation,
+    ...talentNavigation,
+    ...formationNavigation,
+    ...(isOwner ? [{ id: "access" as const, labelKey: "nav.access" as const }] : []),
+  ].find((item) => item.id === section);
   const activeSection = activeEntry ? t(activeEntry.labelKey) : t("nav.overview");
   const sectionContent: Record<AppSection, ReactNode> = {
     overview: (
@@ -511,13 +569,8 @@ function App() {
         preferences={workspace.preferences}
         applications={workspace.applications}
         role={user ? roleFromUser(user) : "candidate"}
-        isGuest={isGuest}
         onImport={handleSaveApplication}
         onNavigate={setSection}
-        onSignIn={() => {
-          setGuestMode(false);
-          setWorkspace(null);
-        }}
       />
     ),
     preparation: (
@@ -543,6 +596,14 @@ function App() {
       />
     ),
     talent: <TalentHubPage onNavigate={setSection} />,
+    access: isOwner && user?.email
+      ? <AccessRequestsPage ownerEmail={user.email} />
+      : (
+        <div className="empty-state">
+          <h2>Accès réservé</h2>
+          <p>Seul le propriétaire peut gérer les demandes d’accès.</p>
+        </div>
+      ),
     settings: <SettingsPage
       isLocalMode={isLocalMode}
       workspace={workspace}
@@ -629,21 +690,34 @@ function App() {
             </button>
           ))}
         </nav>
+        {isOwner && (
+          <>
+            <div className="workspace-label" style={{ marginTop: 24 }}>ADMINISTRATION</div>
+            <nav className="main-nav" aria-label="Administration">
+              <button
+                className={`nav-link ${section === "access" ? "nav-link-active" : ""}`}
+                onClick={() => {
+                  setSection("access");
+                  setIsMobileNavOpen(false);
+                }}
+                aria-current={section === "access" ? "page" : undefined}
+              >
+                <ShieldCheck size={18} />
+                <span>{t("nav.access")}</span>
+              </button>
+            </nav>
+          </>
+        )}
         <div className="sidebar-bottom">
-          <div className={`connection-card ${isLocalMode || isGuest ? "connection-local" : ""}`}>
+          <div className={`connection-card ${isLocalMode ? "connection-local" : ""}`}>
             <span className="connection-dot" />
             <div>
-              <strong>{isGuest ? t("shell.guestMode") : isLocalMode ? t("shell.localMode") : t("shell.secureSpace")}</strong>
-              <span>{isGuest ? t("shell.guestDetail") : isLocalMode ? t("shell.localDetail") : t("shell.secureDetail")}</span>
+              <strong>{isLocalMode ? t("shell.localMode") : t("shell.secureSpace")}</strong>
+              <span>{isLocalMode ? t("shell.localDetail") : t("shell.secureDetail")}</span>
             </div>
             <ShieldCheck size={17} />
           </div>
-          {isGuest && (
-            <button className="nav-link signout-link" onClick={() => void signOut()}>
-              <LogIn size={18} /><span>{t("shell.signIn")}</span>
-            </button>
-          )}
-          {supabase && !isGuest && (
+          {supabase && (
             <button className="nav-link signout-link" onClick={() => void signOut()}>
               <LogOut size={18} /><span>{t("shell.signOut")}</span>
             </button>
