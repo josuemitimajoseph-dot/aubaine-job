@@ -69,7 +69,7 @@ stable
 security definer
 set search_path = public, auth
 as $$
-  select lower(coalesce(auth.jwt() ->> 'email', '')) in ('josuemitimajoseph@gmail.com', 'mitimajomjobin@gmail.com')
+  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'josuemitimajoseph@gmail.com'
       or coalesce(auth.role(), '') = 'service_role';
 $$;
 
@@ -291,7 +291,8 @@ create or replace function public.issue_access_code(
   p_request_id uuid default null,
   p_email text default null,
   p_full_name text default '',
-  p_phone text default ''
+  p_phone text default '',
+  p_validity_days integer default 7
 )
 returns jsonb
 language plpgsql
@@ -303,12 +304,13 @@ declare
   bytes bytea;
   generated text := '';
   hashed text;
-  expires timestamptz := now() + interval '7 days';
+  v_days integer := greatest(1, least(365, coalesce(p_validity_days, 7)));
+  expires timestamptz := now() + make_interval(days => greatest(1, least(365, coalesce(p_validity_days, 7))));
   target public.access_requests%rowtype;
   normalized_email text;
   i integer;
 begin
-  if auth.uid() is null then
+  if auth.uid() is null and coalesce(auth.role(), '') <> 'service_role' then
     return jsonb_build_object('ok', false, 'message', 'Authentification requise.');
   end if;
 
@@ -392,13 +394,14 @@ begin
     'email', target.email,
     'code', generated,
     'expires_at', to_char(expires at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'validity_days', v_days,
     'message', 'Code d''accès généré automatiquement.'
   );
 end;
 $$;
 
-revoke all on function public.issue_access_code(uuid, text, text, text) from public;
-grant execute on function public.issue_access_code(uuid, text, text, text) to authenticated;
+revoke all on function public.issue_access_code(uuid, text, text, text, integer) from public;
+grant execute on function public.issue_access_code(uuid, text, text, text, integer) to authenticated, service_role;
 
 /* ---------------- Déconnexion de tous les utilisateurs ---------------- */
 

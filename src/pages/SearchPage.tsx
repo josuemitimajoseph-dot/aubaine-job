@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, CircleHelp, Search, Settings2, ShieldCheck, Sparkles } from "lucide-react";
 import { type AppSection, type ApplicationRecord, type MasterProfile, type SearchPreferences } from "../types";
 
-import { HUMANITARIAN_JOB_PORTALS, isManualSearchDisabled, PUBLIC_JOB_PORTALS, UN_JOB_PORTALS } from "../lib/search-links";
+import { HEALTH_JOB_PORTALS, HUMANITARIAN_JOB_PORTALS, isManualSearchDisabled, PUBLIC_JOB_PORTALS, UN_JOB_PORTALS } from "../lib/search-links";
 import { discoverJobs, discoveredJobToApplication, isJobInRegion, jobMatchesProfile, profileForMatching, type DiscoveryResult, type DiscoveredJob } from "../lib/job-discovery";
 import { hasUsableProfileSignals } from "../lib/job-match";
 
@@ -67,6 +67,7 @@ export function SearchPage({
     ] },
     { key: "un", label: "Nations Unies · emplois et volontariat", links: UN_JOB_PORTALS },
     { key: "humanitarian", label: "Emploi humanitaire · ONG et développement", links: HUMANITARIAN_JOB_PORTALS },
+    { key: "health", label: "Santé · soignants.org", links: HEALTH_JOB_PORTALS },
     { key: "spontaneous", label: "Candidatures spontanées", links: [
       { name: "Chercher des pages carrière", url: webQuery(`site:*.cd carrière recrutement ${searchTerms} ${location}`) },
       { name: "Chercher des candidatures spontanées", url: webQuery(`"candidature spontanée" ${form.sectors} ${location}`) },
@@ -79,7 +80,7 @@ export function SearchPage({
       { name: "Ouvrir LinkedIn", url: "https://www.linkedin.com/" },
       { name: "Conseils pour votre profil", url: webQuery(`optimiser profil LinkedIn ${searchTerms}`) },
     ] },
-  ].filter((channel) => form.sourceChannels.includes(["un", "humanitarian"].includes(channel.key) ? "published" : channel.key));
+  ].filter((channel) => form.sourceChannels.includes(["un", "humanitarian", "health"].includes(channel.key) ? "published" : channel.key));
   const searchAutomatically = async () => {
     setDiscoveryBusy(true);
     setDiscoveryError("");

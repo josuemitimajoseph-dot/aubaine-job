@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HUMANITARIAN_JOB_PORTALS, isManualSearchDisabled, PUBLIC_JOB_PORTALS, UN_JOB_PORTALS, VOLUNTEER_PORTAL_URL } from "./search-links";
+import { HEALTH_JOB_PORTALS, HUMANITARIAN_JOB_PORTALS, isManualSearchDisabled, PUBLIC_JOB_PORTALS, UN_JOB_PORTALS, VOLUNTEER_PORTAL_URL } from "./search-links";
 import { DEFAULT_PREFERENCES } from "../types";
 
 describe("raccourci volontariat UNV", () => {
@@ -73,6 +73,16 @@ describe("raccourci volontariat UNV", () => {
     for (const portal of HUMANITARIAN_JOB_PORTALS) {
       expect(isManualSearchDisabled(false, "humanitarian", portal.url)).toBe(false);
     }
+  });
+
+  it("ajoute Soignants.org comme portail santé ouvert sans mots-clés", () => {
+    expect(HEALTH_JOB_PORTALS).toEqual([
+      { name: "Soignants.org · offres d’emploi santé", url: "https://www.soignants.org/offres/" },
+    ]);
+    const urls = [...PUBLIC_JOB_PORTALS, ...UN_JOB_PORTALS, ...HUMANITARIAN_JOB_PORTALS, ...HEALTH_JOB_PORTALS].map((portal) => portal.url);
+    expect(new Set(urls).size).toBe(urls.length);
+    expect(isManualSearchDisabled(false, "published", HEALTH_JOB_PORTALS[0].url)).toBe(false);
+    expect(isManualSearchDisabled(true, "published", HEALTH_JOB_PORTALS[0].url)).toBe(false);
   });
 });
 

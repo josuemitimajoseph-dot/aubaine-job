@@ -6,7 +6,7 @@
 
   const SUPABASE_URL = "https://rqfmlnxkrnbldcktoeph.supabase.co";
   const PUBLISHABLE_KEY = "sb_publishable_E8ZdatevvxoGskGPUzVuYw_NcKTIhRa";
-  const OWNER_EMAILS = ["josuemitimajoseph@gmail.com", "mitimajomjobin@gmail.com"];
+  const OWNER_EMAILS = ["josuemitimajoseph@gmail.com"];
   const TOKEN_KEY = "aubaine-admin-acces-token";
   const EMAIL_KEY = "aubaine-admin-acces-email";
 
@@ -155,6 +155,9 @@
     event.preventDefault();
     clearMessage();
     const email = $("issue-email").value.trim().toLowerCase();
+    const validity = Number($("issue-validity").value) || 7;
+    const button = $("issue-submit");
+    button.disabled = true;
     try {
       const result = await api("/rest/v1/rpc/issue_access_code", {
         method: "POST",
@@ -162,22 +165,29 @@
           p_email: email,
           p_full_name: $("issue-name").value.trim(),
           p_phone: $("issue-phone").value.trim(),
+          p_validity_days: validity,
         }),
       });
       if (!result || result.ok !== true) throw new Error((result && result.message) || "Génération refusée");
-      showCode(result.code, email, result.expires_at);
-      showMessage("Code généré pour " + email + ". Transmettez-le à l’utilisateur.", true);
+      showCode(result.code, email, result.expires_at, result.validity_days || validity);
+      showMessage("Code généré pour " + email + " (valable " + (result.validity_days || validity) + " jours). Transmettez-le à l’utilisateur.", true);
       await loadRows();
     } catch (err) {
-      showMessage(err.message, false);
+      showMessage(err.message + " — si la durée de validité n’est pas prise en charge, exécutez la migration 20270101010000_access_validity.sql.", false);
+    } finally {
+      button.disabled = false;
     }
   }
 
-  function showCode(code, email, expiresAt) {
+  function showCode(code, email, expiresAt, validityDays) {
     $("code-result").classList.remove("hidden");
     $("code-value").textContent = code;
+    const details = [
+      validityDays ? "valable " + validityDays + " jours, à usage unique" : "",
+      expiresAt ? "jusqu'au " + expiresAt : "",
+    ].filter(Boolean).join(", ");
     const text = "Bonjour, voici votre code d'accès AUBAINE JOB : " + code +
-      (expiresAt ? " (valable jusqu'au " + expiresAt + ")" : "") + ". Saisissez-le dans « J'ai reçu mon code d'accès ».";
+      (details ? " (" + details + ")" : "") + ". Saisissez-le dans « J'ai reçu mon code d'accès ».";
     $("code-links").innerHTML =
       '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=' +
       encodeURIComponent(text) + '">Envoyer sur WhatsApp</a>' +

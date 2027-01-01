@@ -9,7 +9,7 @@
  *
  * Usage :
  *   node scripts/owner-access.mjs --owner josuemitimajoseph@gmail.com list
- *   node scripts/owner-access.mjs --owner ... issue utilisateur@example.com "Nom" "+243..."
+ *   node scripts/owner-access.mjs --owner ... issue utilisateur@example.com "Nom" "+243..." [7|14|30|90|180|365]
  *   node scripts/owner-access.mjs --owner ... code utilisateur@example.com
  *   node scripts/owner-access.mjs --owner ... approve utilisateur@example.com
  *   node scripts/owner-access.mjs --owner ... refuse utilisateur@example.com
@@ -28,7 +28,7 @@ if (!OWNER_EMAILS.includes(String(owner || "").trim().toLowerCase())) {
   process.exit(2);
 }
 if (!command) {
-  console.error("Commandes : list | issue <email> [nom] [téléphone] [motif] | code <email> | approve <email> | refuse <email> | revoke <email>");
+  console.error("Commandes : list | issue <email> [nom] [téléphone] [validité 7|14|30|90|180|365] | code <email> | approve <email> | refuse <email> | revoke <email>");
   process.exit(2);
 }
 
@@ -67,11 +67,12 @@ async function main() {
       if (!email) throw new Error("Adresse e-mail requise");
       const result = await api("/rest/v1/rpc/issue_access_code", {
         method: "POST",
-        // Signature exacte de issue_access_code(p_request_id, p_email, p_full_name, p_phone).
+        // Signature exacte de issue_access_code(p_request_id, p_email, p_full_name, p_phone, p_validity_days).
         body: JSON.stringify({
           p_email: email,
           p_full_name: params[1] || "",
           p_phone: params[2] || "",
+          p_validity_days: Number(params[3]) || 7,
         }),
       });
       console.log(JSON.stringify(result, null, 2));

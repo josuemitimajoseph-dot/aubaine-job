@@ -41,7 +41,8 @@
     <div id="setup-warning" class="alert alert-warn hidden">
       <strong>Base Supabase non activée pour les accès.</strong> Exécutez une fois
       <code>supabase/migrations/20261231000000_access_requests.sql</code> dans le SQL Editor du projet
-      <code>rqfmlnxkrnbldcktoeph</code> (ou <code>20270101000000_auto_access_codes.sql</code> si la première migration existe déjà).
+      <code>rqfmlnxkrnbldcktoeph</code>, puis <code>20270101010000_access_validity.sql</code>
+      (ou <code>20270101000000_auto_access_codes.sql</code> si la première migration existe déjà).
     </div>
     <div id="message" class="alert hidden" role="status"></div>
 
@@ -77,12 +78,21 @@
 
       <div class="card">
         <h2>Émettre un code pour un utilisateur</h2>
-        <p class="muted">Un code à 8 caractères, valable 7 jours et à usage unique, est généré côté serveur. Seul le concepteur peut l’émettre.</p>
+        <p class="muted">Un code à 8 caractères, à usage unique, est généré côté serveur. Choisissez sa durée de validité. Seul le concepteur peut l’émettre.</p>
         <form id="issue-form">
           <label for="issue-email">E-mail</label><input id="issue-email" type="email" required>
           <label for="issue-name">Nom complet</label><input id="issue-name" type="text">
           <label for="issue-phone">Téléphone / WhatsApp</label><input id="issue-phone" type="tel">
-          <div style="margin-top:14px"><button class="btn btn-primary" type="submit">Générer le code d’accès</button></div>
+          <label for="issue-validity">Validité du code</label>
+          <select id="issue-validity">
+            <option value="7" selected>7 jours</option>
+            <option value="14">14 jours</option>
+            <option value="30">30 jours</option>
+            <option value="90">90 jours</option>
+            <option value="180">180 jours</option>
+            <option value="365">365 jours (1 an)</option>
+          </select>
+          <div style="margin-top:14px"><button id="issue-submit" class="btn btn-primary" type="submit">Générer le code d’accès</button></div>
         </form>
       </div>
 

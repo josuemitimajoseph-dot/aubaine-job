@@ -14,8 +14,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *   `issue_access_code` / `redeem_access_code`, migrations 20261231000000 et 20270101000000).
  */
 
-/** Seul compte administrateur : le propriétaire. Accès permanent et seul habilité à approuver. */
-export const OWNER_EMAILS = ["josuemitimajoseph@gmail.com", "mitimajomjobin@gmail.com"];
+/** Seul compte administrateur : le propriétaire de l'application. Accès permanent et seul habilité à approuver. */
+export const OWNER_EMAILS = ["josuemitimajoseph@gmail.com"];
 
 /** Adresses approuvées manuellement dans le code (complément de la table access_requests). */
 export const APPROVED_ACCESS_EMAILS: string[] = [];

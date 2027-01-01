@@ -185,7 +185,7 @@ function coolDown(key: string, durationMs: number): void {
 }
 
 /** Seul administrateur : le propriétaire (accès permanent, sans demande). */
-const OWNER_EMAILS = ["josuemitimajoseph@gmail.com", "mitimajomjobin@gmail.com"];
+const OWNER_EMAILS = ["josuemitimajoseph@gmail.com"];
 
 /**
  * Authentifie l'utilisateur ET vérifie qu'il est autorisé à utiliser l'application :

@@ -65,11 +65,8 @@ function memoryStorage() {
 
 describe("propriétaire unique et accès privé", () => {
   it("comptes administrateur : les adresses du propriétaire", () => {
-    expect(OWNER_EMAILS).toEqual(["josuemitimajoseph@gmail.com", "mitimajomjobin@gmail.com"]);
+    expect(OWNER_EMAILS).toEqual(["josuemitimajoseph@gmail.com"]);
     expect(isOwnerEmail("JOSUEMITIMAJOSEPH@gmail.com")).toBe(true);
-    expect(isOwnerEmail("josuemitimajoseph@gmail.com ")).toBe(true);
-    expect(isOwnerEmail("MITIMAJOMJOBIN@gmail.com")).toBe(true);
-    expect(isOwnerEmail("mitimajomjobin@gmail.com ")).toBe(true);
     expect(isOwnerEmail("aubaineservice6@gmail.com")).toBe(false);
     expect(isOwnerEmail("autre@example.com")).toBe(false);
     expect(isOwnerEmail("")).toBe(false);

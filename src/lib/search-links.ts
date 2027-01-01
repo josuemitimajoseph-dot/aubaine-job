@@ -42,8 +42,13 @@ export const HUMANITARIAN_JOB_PORTALS = [
   { name: "AfriCareers", url: "https://www.africareers.net/" },
 ] as const;
 
+export const HEALTH_JOB_PORTALS = [
+  { name: "Soignants.org · offres d’emploi santé", url: "https://www.soignants.org/offres/" },
+] as const;
+
 /** Les portails à accueil général restent accessibles sans critères de recherche. */
 export function isManualSearchDisabled(hasTerms: boolean, channel: string, url: string): boolean {
   return !hasTerms && channel !== "visibility"
-    && ![...PUBLIC_JOB_PORTALS, ...UN_JOB_PORTALS, ...HUMANITARIAN_JOB_PORTALS].some((portal) => portal.url === url);
+    && ![...PUBLIC_JOB_PORTALS, ...UN_JOB_PORTALS, ...HUMANITARIAN_JOB_PORTALS, ...HEALTH_JOB_PORTALS]
+      .some((portal) => portal.url === url);
 }
