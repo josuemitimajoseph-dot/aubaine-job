@@ -9,7 +9,7 @@
  *
  * Usage :
  *   node scripts/owner-access.mjs --owner josuemitimajoseph@gmail.com list
- *   node scripts/owner-access.mjs --owner ... issue utilisateur@example.com "Nom" "+243..." "Motif"
+ *   node scripts/owner-access.mjs --owner ... issue utilisateur@example.com "Nom" "+243..."
  *   node scripts/owner-access.mjs --owner ... code utilisateur@example.com
  *   node scripts/owner-access.mjs --owner ... approve utilisateur@example.com
  *   node scripts/owner-access.mjs --owner ... refuse utilisateur@example.com
@@ -67,14 +67,15 @@ async function main() {
       if (!email) throw new Error("Adresse e-mail requise");
       const result = await api("/rest/v1/rpc/issue_access_code", {
         method: "POST",
+        // Signature exacte de issue_access_code(p_request_id, p_email, p_full_name, p_phone).
         body: JSON.stringify({
           p_email: email,
           p_full_name: params[1] || "",
           p_phone: params[2] || "",
-          p_reason: params[3] || "",
         }),
       });
       console.log(JSON.stringify(result, null, 2));
+      if (result && result.ok === false) process.exitCode = 1;
       break;
     }
     case "code": {

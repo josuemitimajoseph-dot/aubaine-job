@@ -69,7 +69,8 @@ stable
 security definer
 set search_path = public, auth
 as $$
-  select lower(coalesce(auth.jwt() ->> 'email', '')) in ('josuemitimajoseph@gmail.com', 'mitimajomjobin@gmail.com');
+  select lower(coalesce(auth.jwt() ->> 'email', '')) in ('josuemitimajoseph@gmail.com', 'mitimajomjobin@gmail.com')
+      or coalesce(auth.role(), '') = 'service_role';
 $$;
 
 create or replace function public.has_app_access()
@@ -90,7 +91,7 @@ $$;
 
 revoke all on function public.is_app_owner() from public;
 revoke all on function public.has_app_access() from public;
-grant execute on function public.is_app_owner() to authenticated, anon;
+grant execute on function public.is_app_owner() to authenticated, anon, service_role;
 grant execute on function public.has_app_access() to authenticated;
 
 /* ---------------- RLS de access_requests ---------------- */
