@@ -33,6 +33,7 @@ export interface CvAdaptationApiResult {
   interviewQuestions: string[];
   provider?: string;
   model?: string;
+  warning?: string;
 }
 
 export type CvFilePayload =
@@ -156,7 +157,7 @@ async function callCvApi<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 /** Appel générique à l'API du Worker ; `auth` ajoute le jeton Supabase. */
-async function callJobApi<T>(path: string, body: Record<string, unknown>, auth: boolean): Promise<T> {
+export async function callJobApi<T>(path: string, body: Record<string, unknown>, auth: boolean): Promise<T> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (auth) {
     if (!supabase) throw new Error("L’analyse IA nécessite un compte connecté à Supabase.");

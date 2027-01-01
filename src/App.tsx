@@ -10,12 +10,14 @@ import {
   FileText,
   Files,
   GraduationCap,
+  HeartHandshake,
   LayoutDashboard,
   LogOut,
   Menu,
   Search,
   Settings2,
   ShieldCheck,
+  Stethoscope,
   Sparkles,
   UserRound,
   Users,
@@ -78,6 +80,12 @@ const CareerCompassPage = lazy(() =>
 const TalentHubPage = lazy(() =>
   import("./pages/TalentHub").then((module) => ({ default: module.TalentHubPage })),
 );
+const ImpactPage = lazy(() =>
+  import("./pages/ImpactPage").then((module) => ({ default: module.ImpactPage })),
+);
+const SoignantsPage = lazy(() =>
+  import("./pages/SoignantsPage").then((module) => ({ default: module.SoignantsPage })),
+);
 
 const navigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDashboard }[] = [
   { id: "overview", labelKey: "nav.overview", icon: LayoutDashboard },
@@ -87,7 +95,9 @@ const navigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDas
   { id: "search", labelKey: "nav.search", icon: Search },
   { id: "organizations", labelKey: "nav.organizations", icon: Users },
   { id: "preparation", labelKey: "nav.preparation", icon: FileText },
+  { id: "impact", labelKey: "nav.impact", icon: HeartHandshake },
   { id: "reports", labelKey: "nav.reports", icon: CalendarDays },
+  { id: "soignants", labelKey: "nav.soignants", icon: Stethoscope },
   { id: "settings", labelKey: "nav.settings", icon: Settings2 },
 ];
 
@@ -100,6 +110,16 @@ const formationNavigation: { id: AppSection; labelKey: MessageKey; icon: typeof 
   { id: "formation", labelKey: "nav.formation", icon: GraduationCap },
 ];
 
+/** Liens directs /impact et /soignants (ou #impact / #soignants) après connexion. */
+function initialSectionFromLocation(): AppSection {
+  if (typeof window === "undefined") return "overview";
+  const path = window.location.pathname.replace(/\/+$/, "").toLowerCase();
+  const hash = window.location.hash.replace(/^#\/?/, "").toLowerCase();
+  if (path === "/impact" || hash === "impact") return "impact";
+  if (path === "/soignants" || hash === "soignants") return "soignants";
+  return "overview";
+}
+
 function clearAuthHash() {
   if (typeof window === "undefined" || !window.location.href.includes("#")) return;
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
@@ -109,7 +129,7 @@ function App() {
   const { locale, t } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceState | null>(null);
-  const [section, setSection] = useState<AppSection>("overview");
+  const [section, setSection] = useState<AppSection>(initialSectionFromLocation);
   const [isLocalMode] = useState(!supabase);
   // Accès privé (décision du 31/12/2026) : aucun mode invité. Chaque compte connecté doit
   // être le propriétaire ou avoir été explicitement approuvé par lui.
@@ -242,6 +262,22 @@ function App() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
+  }, [section]);
+
+  // URL propre pour les espaces Impact (/impact) et Soignants (/soignants).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    const directSections: Partial<Record<AppSection, string>> = {
+      impact: "/impact",
+      soignants: "/soignants",
+    };
+    const target = directSections[section];
+    if (target && path !== target) {
+      window.history.replaceState(null, "", `${target}${window.location.search}`);
+    } else if (!target && (path === "/impact" || path === "/soignants")) {
+      window.history.replaceState(null, "", `/${window.location.search}`);
+    }
   }, [section]);
 
   const updateWorkspace = (next: WorkspaceState | ((current: WorkspaceState) => WorkspaceState)) => {
@@ -593,6 +629,7 @@ function App() {
       />
     ),
     talent: <TalentHubPage onNavigate={setSection} />,
+    impact: <ImpactPage ownerKey={user?.id ?? "local"} />,
     settings: <SettingsPage
       isLocalMode={isLocalMode}
       workspace={workspace}
@@ -676,6 +713,24 @@ function App() {
               <Icon size={18} />
               <span>{t(labelKey)}</span>
               <span className="nav-new">{t("shell.freeBadge")}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="workspace-label" style={{ marginTop: 24 }}>{t("shell.impactSpace")}</div>
+        <nav className="main-nav" aria-label={t("shell.impactNavAria")}>
+          {impactNavigation.map(({ id, labelKey, icon: Icon }) => (
+            <button
+              className={`nav-link ${section === id ? "nav-link-active" : ""}`}
+              key={id}
+              onClick={() => {
+                setSection(id);
+                setIsMobileNavOpen(false);
+              }}
+              aria-current={section === id ? "page" : undefined}
+            >
+              <Icon size={18} />
+              <span>{t(labelKey)}</span>
+              <span className="nav-new">{t("shell.impactBadge")}</span>
             </button>
           ))}
         </nav>

@@ -184,3 +184,131 @@ export function buildCvAdaptationMessages(input: {
     { role: "user", content: JSON.stringify(payload) },
   ];
 }
+
+/**
+ * Invite de secours, plus compacte : utilisée quand la première réponse est vide,
+ * tronquée ou illisible. Le JSON doit rester valide même avec peu de jetons de sortie.
+ */
+export function buildCompactCvAdaptationMessages(input: {
+  profile: Partial<CvProfile>;
+  cvText: string;
+  job: CvJobContext;
+}): ChatMessage[] {
+  const system =
+    "Tu adaptes un CV à une offre d'emploi. N'invente aucun fait, diplôme, date, employeur ou compétence.\n" +
+    "Réponds uniquement avec un JSON valide, sans texte autour, de la forme : " +
+    "{\"headline\":\"\",\"summary\":\"\",\"skills\":\"\",\"experience\":\"\",\"education\":\"\",\"coverLetter\":\"\",\"interviewQuestions\":[\"\"]}.\n" +
+    "Sois concis : headline 12 mots maximum, summary 500 caractères maximum, skills et education 400 caractères maximum, " +
+    "experience 1500 caractères maximum, coverLetter 180 mots maximum, 4 questions d'entretien maximum (\"Question — piste de réponse\").\n" +
+    "Conserve les intitulés de poste, employeurs et dates exacts. Rédige dans la langue de l'offre.\n" +
+    HUMAN_WRITING_RULES;
+  const payload = {
+    profil: Object.fromEntries(
+      PROFILE_KEYS.map((key) => [key, text(input.profile[key], 2500)]).filter(([, value]) => value),
+    ),
+    cv: text(input.cvText, 9000),
+    offre: {
+      titre: text(input.job.title, 200),
+      entreprise: text(input.job.company, 150),
+      lieu: text(input.job.location, 150),
+      description: text(input.job.description, 5000),
+      notes: text(input.job.notes, 1000),
+    },
+  };
+  return [
+    { role: "system", content: system },
+    { role: "user", content: JSON.stringify(payload) },
+  ];
+}
+
+function extractJsonStringField(raw: string, key: string): string {
+  const match = raw.match(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`, "s"));
+  if (!match) return "";
+  try {
+    const decoded = JSON.parse(`"${match[1]}"`) as unknown;
+    return typeof decoded === "string" ? decoded : "";
+  } catch {
+    return match[1];
+  }
+}
+
+/**
+ * Récupère les champs déjà complets d'un JSON tronqué (par exemple coupé par la limite
+ * de jetons du modèle) : mieux vaut une adaptation partielle relue par l'utilisateur
+ * qu'une erreur définitive.
+ */
+export function salvageAdaptationResult(rawText: string): CvAdaptationResult | null {
+  const raw = String(rawText ?? "");
+  if (!raw.trim()) return null;
+  const arrayMatch = raw.match(/"interviewQuestions"\s*:\s*\[([\s\S]*?)(?:\]|$)/);
+  const questions: string[] = [];
+  if (arrayMatch) {
+    for (const item of arrayMatch[1].matchAll(/"((?:[^"\\]|\\.)*)"/gs)) {
+      try {
+        const decoded = JSON.parse(`"${item[1]}"`) as unknown;
+        if (typeof decoded === "string" && decoded.trim()) questions.push(decoded);
+      } catch {
+        // élément illisible ignoré
+      }
+      if (questions.length >= 10) break;
+    }
+  }
+  return sanitizeAdaptationResult({
+    headline: extractJsonStringField(raw, "headline"),
+    summary: extractJsonStringField(raw, "summary"),
+    skills: extractJsonStringField(raw, "skills"),
+    experience: extractJsonStringField(raw, "experience"),
+    education: extractJsonStringField(raw, "education"),
+    coverLetter: extractJsonStringField(raw, "coverLetter"),
+    interviewQuestions: questions,
+  });
+}
+
+/**
+ * Adaptation de secours construite uniquement avec les faits du CV et du profil vérifié,
+ * quand aucun fournisseur IA ne répond. Aucune information n'est inventée ni complétée.
+ */
+export function buildFallbackAdaptation(input: {
+  profile: Partial<CvProfile>;
+  cvText: string;
+  job: CvJobContext;
+}): CvAdaptationResult {
+  const title = text(input.job.title, 200);
+  const company = text(input.job.company, 150);
+  const name = text(input.profile.fullName, 120);
+  const headline = text(input.profile.headline, 220) || title;
+  const summary = text(input.profile.summary, 1800) || sanitizeCvText(input.cvText).slice(0, 1500);
+  const skills = text(input.profile.skills, 1600);
+  const experience = text(input.profile.experience, 7000) || sanitizeCvText(input.cvText).slice(0, 7000);
+  const education = text(input.profile.education, 2500);
+  const target = title && company ? `au poste de ${title} au sein de ${company}` : title ? `au poste de ${title}` : "au poste proposé";
+  const strengths = [headline, skills].filter(Boolean).join(" ; ");
+  const coverLetter = [
+    "Madame, Monsieur,",
+    "",
+    `Je vous adresse ma candidature ${target}${name ? `, en tant que ${name}` : ""}.`,
+    strengths ? `Mon parcours vérifié met en avant les éléments suivants : ${strengths}.` : "",
+    summary ? `Pour situer mon expérience : ${summary.slice(0, 600)}` : "",
+    "Je reste à votre disposition pour un entretien et pour tout complément d'information.",
+    "",
+    "Veuillez agréer, Madame, Monsieur, l'expression de ma considération distinguée.",
+    name,
+  ].filter((line, index, lines) => line || (index > 0 && lines[index - 1])).join("\n");
+  const result: CvAdaptationResult = {
+    headline,
+    summary,
+    skills,
+    experience,
+    education,
+    coverLetter,
+    interviewQuestions: title
+      ? [
+          `Présentez votre parcours en lien avec le poste de ${title} — appuyez-vous sur les expériences de votre CV.`,
+          "Quelles compétences de votre CV répondent aux missions décrites ? — citez des exemples réels.",
+          "Comment organiseriez-vous vos priorités dans ce poste ? — décrivez votre méthode de travail.",
+          "Pourquoi ce poste et cette organisation ? — reliez votre réponse à votre projet professionnel.",
+        ]
+      : [],
+  };
+  return sanitizeAdaptationResult(result) ?? result;
+}

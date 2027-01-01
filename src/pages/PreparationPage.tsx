@@ -270,7 +270,9 @@ export function PreparationPage({
         updatedAt: now,
       });
       setAdaptNotice(
-        `Adaptation générée par ${result.provider === "cloudflare" ? "Cloudflare AI" : "Gemini"}. Relisez chaque ligne : l’IA ne crée aucune expérience.`,
+        result.provider === "profil vérifié"
+          ? "L’IA était momentanément indisponible : une adaptation de secours a été construite uniquement à partir de votre CV et de votre profil vérifiés. Relisez chaque ligne avant de l’utiliser."
+          : `Adaptation générée par ${result.provider === "cloudflare" ? "Cloudflare AI" : "Gemini"}. Relisez chaque ligne : l’IA ne crée aucune expérience.`,
       );
     } catch (adaptFailure) {
       setAdaptError(adaptFailure instanceof Error ? adaptFailure.message : "L’adaptation du CV a échoué.");

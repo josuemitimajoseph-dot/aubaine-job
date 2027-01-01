@@ -369,7 +369,7 @@ describe("recherche approfondie filtrée par le profil", () => {
 });
 
 describe("Génération IA sans limite horaire", () => {
-  it("ne renvoie jamais 429 après 30 requêtes sur l’adaptation de CV, la préparation ou l’analyse d’annonce", async () => {
+  it("ne renvoie jamais 429 après 30 requêtes sur l'adaptation de CV, la préparation ou l'analyse d'annonce", async () => {
     vi.stubGlobal("fetch", stubFetch());
     const env = makeEnv(new MemoryKv());
     for (let index = 0; index < 35; index += 1) {
@@ -378,5 +378,96 @@ describe("Génération IA sans limite horaire", () => {
       const offer = await handleRequest(jsonRequest("/api/offers/parse-text", "POST", { text: "court" }, auth()), env);
       expect(offer.status, `parse-text #${index + 1}`).toBe(422);
     }
+  });
+});
+
+describe("Adaptation CV robuste", () => {
+  it("renvoie une adaptation de secours au lieu d'une erreur 502 si l'IA est indisponible", async () => {
+    vi.stubGlobal("fetch", stubFetch());
+    const env = makeEnv(new MemoryKv());
+    const response = await handleRequest(jsonRequest("/api/ai/cv", "POST", {
+      mode: "adapt",
+      profile: { fullName: "Grâce Mukendi", headline: "Analyste de données", skills: "Excel, SQL" },
+      cvText: "Expérience professionnelle : analyste de données depuis 2022. Compétences : Excel, SQL.",
+      job: { title: "Chargé de données", company: "ONG Exemple", description: "Suivi-évaluation et tableaux de bord." },
+    }, auth()), env);
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { provider: string; headline: string; coverLetter: string; warning?: string };
+    expect(payload.provider).toBe("profil vérifié");
+    expect(payload.headline).toBe("Analyste de données");
+    expect(payload.coverLetter).toContain("Chargé de données");
+    expect(payload.warning).toContain("secours");
+  });
+});
+
+describe("AUBAINE IMPACT — API de génération", () => {
+  it("exige une session autorisée", async () => {
+    vi.stubGlobal("fetch", stubFetch());
+    const response = await handleRequest(jsonRequest("/api/impact/generate", "POST", { idea: "Construire des écoles" }), makeEnv(new MemoryKv()));
+    expect(response.status).toBe(401);
+  });
+
+  it("valide l'idée avant toute génération", async () => {
+    vi.stubGlobal("fetch", stubFetch());
+    const response = await handleRequest(jsonRequest("/api/impact/generate", "POST", { idea: "court" }, auth()), makeEnv(new MemoryKv()));
+    expect(response.status).toBe(422);
+  });
+
+  it("structure la réponse Gemini en projet exploitable", async () => {
+    const project = {
+      title: "Eau saine au Nord-Kivu",
+      summary: "Résumé du projet",
+      context: "Contexte",
+      problem: "Problème",
+      generalObjective: "Objectif général",
+      specificObjectives: ["Objectif 1", "Objectif 2"],
+      results: ["Résultat 1"],
+      activities: [{ activity: "Forer", timeline: "M1-M3", indicator: "3 forages" }],
+      indicators: ["Nombre de forages"],
+      risks: [{ risk: "Panne", mitigation: "Maintenance" }],
+      budgetLines: [{ category: "Travaux", label: "Forage", quantity: 1, unitCost: 1000 }],
+      fundingPlan: "Plan",
+      timeline: "6 mois",
+      sustainability: "Pérennité",
+      safeguarding: "Protection",
+      exitStrategy: "Sortie",
+    };
+    vi.stubGlobal("fetch", stubFetch((url) => {
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return new Response(JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(project) }] } }],
+        }), { status: 200 });
+      }
+      return null;
+    }));
+    const env = { ...makeEnv(new MemoryKv()), GEMINI_API_KEY: "test-key" };
+    const response = await handleRequest(jsonRequest("/api/impact/generate", "POST", {
+      idea: "Créer des forages d'eau potable et former des comités de gestion.",
+      sector: "Eau, hygiène et assainissement (WASH)",
+      province: "Nord-Kivu",
+      budget: 1000,
+    }, auth()), env);
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { title: string; provider: string; specificObjectives: string[]; budgetLines: { unitCost: number }[] };
+    expect(payload.title).toBe("Eau saine au Nord-Kivu");
+    expect(payload.provider).toBe("gemini");
+    expect(payload.specificObjectives).toHaveLength(2);
+    expect(payload.budgetLines[0].unitCost).toBe(1000);
+  });
+
+  it("renvoie un brouillon structuré si l'IA ne répond pas", async () => {
+    vi.stubGlobal("fetch", stubFetch());
+    const response = await handleRequest(jsonRequest("/api/impact/generate", "POST", {
+      idea: "Créer une coopérative agricole à Goma",
+      sector: "Agriculture et sécurité alimentaire",
+      province: "Nord-Kivu",
+      budget: 8000,
+    }, auth()), makeEnv(new MemoryKv()));
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { provider: string; title: string; budgetLines: { unitCost: number }[]; warning?: string };
+    expect(payload.provider).toBe("brouillon structuré");
+    expect(payload.title).toContain("Créer une coopérative");
+    expect(payload.budgetLines[0].unitCost).toBe(8000);
+    expect(payload.warning).toContain("brouillon");
   });
 });

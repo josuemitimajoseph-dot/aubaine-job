@@ -899,3 +899,88 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .access-setup p { margin: 0; }
 .access-setup ol { margin: 0; padding-left: 20px; display: grid; gap: 5px; }
 .access-setup code { padding: 1px 5px; border-radius: 4px; background: #f3e6bd; font-size: 12px; word-break: break-all; }
+
+/* AUBAINE IMPACT & Financement (01/01/2027) */
+.impact-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid #cfe3d8; border-radius: 7px; background: #f0f8f3; color: #245340; font-size: 12px; line-height: 1.55; }
+.impact-notice svg { flex: 0 0 auto; margin-top: 2px; }
+.impact-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.impact-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px; border: 1px solid #d9e3e9; border-radius: 7px; background: #fff; color: #3c5365; font-size: 12px; font-weight: 650; cursor: pointer; }
+.impact-tab:hover { border-color: #a9bbc7; background: #f8fafb; }
+.impact-tab-active, .impact-tab-active:hover { border-color: var(--accent); color: #fff; background: var(--accent); }
+.impact-panel { margin: 0 0 18px; padding: 18px 20px; border: 1px solid #e1e8ec; border-radius: 10px; background: #fff; }
+.impact-panel h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; color: #1d3346; font-size: 15px; }
+.impact-hint { margin: 0 0 12px; color: #5c6e7c; font-size: 12px; line-height: 1.6; }
+.impact-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 14px; }
+.impact-field-wide { grid-column: 1 / -1; }
+.impact-form-stack { display: grid; gap: 2px; }
+.impact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 8px; }
+.impact-actions-bottom { margin-top: 4px; padding-top: 12px; border-top: 1px solid #e6ecef; }
+.impact-dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.impact-stats { border: 1px solid #e1e8ec; border-radius: 10px; overflow: hidden; }
+.impact-currency-list { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.impact-currency-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid #e4ebef; border-radius: 6px; background: #f8fafb; font-size: 12px; color: #3b5264; }
+.impact-project-list { display: grid; gap: 7px; }
+.impact-project-row { display: grid; gap: 3px; width: 100%; padding: 10px 11px; border: 1px solid #e0e8ec; border-radius: 7px; background: #fff; text-align: left; cursor: pointer; }
+.impact-project-row:hover { border-color: #a9bbc7; background: #f8fafb; }
+.impact-project-row-title { color: #1e3446; font-size: 12px; font-weight: 700; }
+.impact-project-row-meta { color: #5d6f7d; font-size: 11px; line-height: 1.45; }
+.impact-priority-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.impact-priority-list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid #edf1f3; color: #405769; font-size: 12px; line-height: 1.45; }
+.impact-priority-list li:last-child { border-bottom: 0; }
+.impact-priority-list em { color: #8a99a4; font-style: normal; font-size: 11px; white-space: nowrap; }
+.impact-priority-list em.impact-priority-hit { color: #1f6a4f; font-weight: 700; }
+.impact-project-grid, .impact-funder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 14px; }
+.impact-card, .impact-funder-card { display: flex; flex-direction: column; gap: 7px; padding: 16px; border: 1px solid #e0e8ec; border-radius: 10px; background: #fff; }
+.impact-card h3, .impact-funder-card h3 { margin: 0; color: #1c3143; font-size: 14px; line-height: 1.35; }
+.impact-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.impact-status { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 8px; border-radius: 20px; background: #eef2f4; color: #526676; font-size: 10px; font-weight: 700; }
+.impact-status-submitted { background: #fff3da; color: #7d5b17; }
+.impact-status-funded { background: #e6f3fb; color: #1f5c82; }
+.impact-status-running { background: #e7f4ec; color: #256548; }
+.impact-status-closed { background: #edf0f2; color: #5d6c79; }
+.impact-readiness { color: #5d6e7c; font-size: 11px; font-weight: 650; }
+.impact-card-meta { margin: 0; color: #596d7d; font-size: 11px; }
+.impact-card-summary { margin: 0; color: #3e5567; font-size: 12px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.impact-card-facts { display: grid; gap: 4px; margin: 2px 0 6px; font-size: 11px; }
+.impact-card-facts div { display: flex; justify-content: space-between; gap: 10px; }
+.impact-card-facts dt { color: #6a7b88; }
+.impact-card-facts dd { margin: 0; color: #22394b; font-weight: 650; text-align: right; }
+.impact-card .button, .impact-funder-card .button { margin-top: auto; align-self: flex-start; }
+.impact-editor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 12px; border: 1px solid #e1e8ec; border-radius: 10px; background: #fff; }
+.impact-editor-head .impact-actions { margin-top: 0; }
+.impact-readiness-box { display: grid; grid-template-columns: minmax(220px, .8fr) 1.2fr; gap: 16px; margin: 0 0 16px; padding: 15px 17px; border: 1px solid #e1e8ec; border-radius: 10px; background: #fff; }
+.impact-readiness-box strong { display: block; margin-bottom: 8px; color: #1f3649; font-size: 13px; }
+.impact-readiness-bar { display: block; height: 8px; border-radius: 6px; background: #e7edf1; overflow: hidden; }
+.impact-readiness-bar i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.impact-checklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.impact-checklist li { display: flex; align-items: flex-start; gap: 6px; color: #7a8994; font-size: 11px; line-height: 1.4; }
+.impact-checklist li.ok { color: #245340; }
+.impact-checklist li svg { flex: 0 0 auto; margin-top: 1px; }
+.impact-total { margin-left: auto; color: #1e5c45; font-size: 13px; }
+.impact-table-wrap { overflow-x: auto; margin: 0 0 10px; }
+.impact-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.impact-table th { padding: 7px 6px; border-bottom: 1px solid #dde6eb; color: #5d6f7d; text-align: left; font-weight: 650; white-space: nowrap; }
+.impact-table td { padding: 5px 4px; border-bottom: 1px solid #eef2f4; vertical-align: middle; }
+.impact-table input, .impact-table select { width: 100%; min-width: 80px; min-height: 34px; padding: 6px 7px; border: 1px solid #dce5e9; border-radius: 5px; color: #263d50; background: #fff; font-size: 11px; }
+.impact-table td input[type="number"] { min-width: 76px; }
+.impact-amount { white-space: nowrap; color: #1f4d3c; font-weight: 700; }
+.impact-inline-field { display: inline-flex; align-items: center; gap: 7px; color: #5b6d7b; font-size: 11px; font-weight: 650; }
+.impact-inline-field select { min-height: 36px; padding: 0 8px; border: 1px solid #dce5e9; border-radius: 5px; background: #fff; color: #263d50; }
+.impact-category { display: inline-flex; padding: 3px 8px; border-radius: 20px; background: #eef3f7; color: #3d5c75; font-size: 10px; font-weight: 700; }
+.impact-scope { color: #6b7c89; font-size: 10px; }
+.impact-funder-card p { margin: 0; color: #4a6072; font-size: 12px; line-height: 1.55; }
+.impact-sector-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.impact-sector-add input { flex: 1 1 200px; min-height: 38px; padding: 8px 10px; border: 1px solid #dce5e9; border-radius: 5px; color: #263d50; background: #fff; font-size: 12px; }
+.impact-sector-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; margin: 8px 0 0; padding: 0; list-style: none; }
+.impact-sector-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #edf1f3; color: #405769; font-size: 11px; line-height: 1.4; }
+.impact-sector-list em { color: #1f6a4f; font-style: normal; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.impact-lifecycle, .impact-status-flow { display: grid; gap: 6px; margin: 0 0 10px; padding-left: 22px; color: #3f5668; font-size: 12px; line-height: 1.5; }
+.impact-lifecycle li::marker { color: #a05a3a; font-weight: 700; }
+.impact-status-flow { padding-left: 20px; }
+.impact-status-flow li { padding: 2px 0; }
+@media (max-width: 760px) {
+  .impact-readiness-box { grid-template-columns: 1fr; }
+  .impact-panel { padding: 14px; }
+  .impact-editor-head .impact-actions { width: 100%; }
+}
+.impact-dashboard .empty-state p, .impact-panel .empty-state p { color: #4a5f70; }

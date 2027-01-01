@@ -62,6 +62,12 @@ try {
   const manifestBody = await manifest.json().catch(() => null);
   check("Manifeste PWA valide", manifest.status === 200 && Boolean(manifestBody?.name), `HTTP ${manifest.status}`);
 
+  const impactRoute = await get("/impact");
+  const impactHtml = await impactRoute.text();
+  check("Lien direct /impact servi par l'application", impactRoute.status === 200 && impactHtml.includes("assets/"), `HTTP ${impactRoute.status}`);
+  const impactApi = await get("/api/impact/generate", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  check("/api/impact/generate refusé sans session (401)", impactApi.status === 401, `HTTP ${impactApi.status}`);
+
   const discovery = await get("/api/jobs/discover", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   check("/api/jobs/discover refusé sans session (401)", discovery.status === 401, `HTTP ${discovery.status}`);
   const parseText = await get("/api/offers/parse-text", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { detectAiWriting } from "../src/lib/ai-writing";
 import {
+  buildCompactCvAdaptationMessages,
   buildCvAdaptationMessages,
   buildCvImportMessages,
+  buildFallbackAdaptation,
+  salvageAdaptationResult,
   sanitizeAdaptationResult,
   sanitizeCvText,
   sanitizeImportResult,
@@ -106,5 +109,49 @@ describe("invites CV", () => {
     expect(payload.cv).toBe("Expérience vérifiée");
     expect(payload.offre.titre).toBe("Chargé de projet");
     expect(payload.offre.description).toBe("Missions");
+  });
+
+  it("propose une invite compacte de secours", () => {
+    const [system, user] = buildCompactCvAdaptationMessages({
+      profile: { fullName: "Grâce" },
+      cvText: "x".repeat(20_000),
+      job: { title: "Data", description: "y".repeat(12_000) },
+    });
+    expect(system.content).toContain("JSON valide");
+    const payload = JSON.parse(user.content) as { cv: string; offre: { description: string } };
+    expect(payload.cv.length).toBeLessThanOrEqual(9000);
+    expect(payload.offre.description.length).toBeLessThanOrEqual(5000);
+  });
+});
+
+describe("robustesse de l'adaptation CV", () => {
+  const input = {
+    profile: { fullName: "Grâce Mukendi", headline: "Analyste de données", skills: "Excel, SQL", education: "Licence informatique" },
+    cvText: "Expérience professionnelle : analyste de données depuis 2022. Compétences : Excel, SQL, DHIS2.",
+    job: { title: "Chargé de données", company: "ONG Exemple", description: "Suivi-évaluation et tableaux de bord." },
+  };
+
+  it("récupère les champs complets d'un JSON tronqué", () => {
+    const truncated = '{"headline":"Analyste de données","summary":"Profil vérifié","coverLetter":"Madame, Monsieur, je vous adresse ma candidature pour le poste.","interviewQuestions":["Question 1 — réponse","Question 2';
+    const result = salvageAdaptationResult(truncated);
+    expect(result?.headline).toBe("Analyste de données");
+    expect(result?.coverLetter).toContain("candidature");
+    expect(result?.interviewQuestions).toEqual(["Question 1 — réponse"]);
+  });
+
+  it("retourne null si rien d'exploitable n'est présent", () => {
+    expect(salvageAdaptationResult("")).toBeNull();
+    expect(salvageAdaptationResult("texte sans champ")).toBeNull();
+  });
+
+  it("construit une adaptation de secours avec les seuls faits du profil et du CV", () => {
+    const result = buildFallbackAdaptation(input);
+    expect(result.headline).toBe("Analyste de données");
+    expect(result.coverLetter).toContain("Chargé de données");
+    expect(result.coverLetter).toContain("ONG Exemple");
+    expect(result.coverLetter).toContain("Grâce Mukendi");
+    expect(result.interviewQuestions.length).toBeGreaterThan(0);
+    // Ne doit jamais fabriquer de chiffre d'expérience ni de diplôme absent.
+    expect(result.education).toBe("Licence informatique");
   });
 });

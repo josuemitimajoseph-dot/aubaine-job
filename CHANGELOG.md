@@ -2,6 +2,24 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.6.0] — 1er janvier 2027
+
+### Espace AUBAINE IMPACT & Financement (réellement intégré à AUBAINE JOB)
+- Nouvelle section **Impact & financements** dans le groupe de navigation « AUBAINE IMPACT & FINANCEMENT » (badge `FINANCEMENT`, FR/EN) et **lien direct `/impact`** (ou `#impact`) : l’URL ouvre la section après connexion puis est synchronisée sans rechargement. Le module vit désormais dans `https://aubaine-job.josuemitimajoseph.workers.dev/impact`.
+- Cinq onglets : **Tableau de bord**, **Projets** (liste, éditeur complet, budget et décaissements éditables, checklist de préparation, exports Word `.docx`, Excel `.csv`, PDF par impression HTML et HTML imprimable), **Générateur IA**, **Bailleurs & veille** (26 portails officiels filtrables, 15 priorités bailleurs, référentiel de 25 domaines extensibles avec domaines personnalisés persistés) et **Cycle de vie** (15 étapes, 6 statuts : idée, conception, soumis, financé, en cours, clôturé).
+- Référentiels dans `src/lib/impact.ts` (provinces de la RDC, secteurs, étapes, calculs budget/financement, HTML/CSV), normalisation et invite IA dans `src/lib/impact-ai.ts`, persistance `localStorage` par compte (`aubaine-job.impact.v1:<clé>`, aucune migration Supabase), exports dans `src/lib/impact-export.ts`, appel Worker dans `src/lib/impact-client.ts`, page `src/pages/ImpactPage.tsx` chargée en lazy.
+- Worker : nouvel endpoint authentifié `POST /api/impact/generate` (idée ≥ 10 caractères, Gemini → secours Cloudflare, `maxOutputTokens: 4096`, sortie assainie par `sanitizeGeneratedProject`). Si l’IA est indisponible, un brouillon structuré de secours (`provider: "brouillon structuré"`, champs `[À compléter]`) est renvoyé ; aucun chiffre, bénéficiaire ou appel à projets n’est inventé.
+- **Aucune candidature ni demande de financement n’est envoyée automatiquement et aucun financement n’est garanti** : message affiché dans l’espace, les projets restent des brouillons locaux.
+
+### Correction de l’adaptation de CV (« L’IA n’a pas pu adapter le CV »)
+- `worker/cv.ts` : nouvelle invite compacte (`buildCompactCvAdaptationMessages`) relancée automatiquement, récupération des champs d’un JSON tronqué (`salvageAdaptationResult`) et adaptation de secours construite uniquement depuis le CV et le profil vérifiés (`buildFallbackAdaptation`, sans invention).
+- `worker/index.ts` : `maxOutputTokens` transmis à `generateText`/`runCloudflareWorkerAI` ; si Gemini et Cloudflare échouent, la réponse reste un succès 200 avec `provider: "profil vérifié"` et un avertissement, au lieu d’une erreur 502. `PreparationPage` affiche un message dédié à ce mode de secours et `CvAdaptationApiResult` gagne `warning?: string`.
+
+### Qualité et production
+- ESLint 0 erreur, `tsc -b`, **372 tests** (40 fichiers), couverture **91,01 / 81,41 / 92,85 / 93,62**, build, `check:chunks` (`dynamicDocx: true`, `dynamicJszip: true`, `staticDocx: false`, `staticJszip: false`), E2E **10/10** (nouveau test Impact : lien direct `/impact`, projet, budget, persistance), axe-core **0 violation** sur 13 sections, `smoke:live` **21/21** (nouveaux contrôles `/impact` 200 et `/api/impact/generate` 401 sans session).
+- Production : Worker `2d802198-c230-49e5-b3b9-0f57e3eff6e5`, asset principal `assets/index-CdvWvdCZ.js`, chunk `assets/ImpactPage-wwp8hXvF.js`, CSS `assets/index-StieMwuT.css`.
+- Rappel : la migration `supabase/migrations/20270101010000_access_validity.sql` reste à exécuter dans le SQL Editor Supabase pour activer les durées 14/30/90/180/365 jours (repli automatique à 7 jours en attendant).
+
 ## [1.5.0] — 28 décembre 2026
 
 ### Contrôle anti-tics d’écriture IA sur tous les documents

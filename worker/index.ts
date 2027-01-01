@@ -7,8 +7,11 @@ import {
   type FillRequest,
 } from "./ai";
 import {
+  buildCompactCvAdaptationMessages,
   buildCvAdaptationMessages,
   buildCvImportMessages,
+  buildFallbackAdaptation,
+  salvageAdaptationResult,
   sanitizeAdaptationResult,
   sanitizeCvText,
   sanitizeImportResult,
@@ -33,6 +36,12 @@ import {
 import { hasUsableProfileSignals, normalizeText, type ProfileForMatching } from "../src/lib/job-match";
 import { validateOrganizationOffer, type OrganizationOffer } from "../src/lib/org-offers";
 import { buildSearchPlan } from "../src/lib/search-plan";
+import {
+  buildImpactDraftFallback,
+  buildImpactGenerateMessages,
+  normalizeImpactInput,
+  sanitizeGeneratedProject,
+} from "../src/lib/impact-ai";
 import {
   MAX_OFFERS_PER_ACCOUNT,
   countOffersOwnedBy,
@@ -277,10 +286,11 @@ async function runCloudflareWorkerAI(
   env: Env,
   model: string,
   messages: ChatMessage[],
+  maxOutputTokens = 2048,
 ): Promise<string> {
   const output = await env.AI.run(model, {
     messages,
-    max_tokens: 2048,
+    max_tokens: maxOutputTokens,
     temperature: 0.2,
   });
   if (output && typeof output === "object" && "response" in output) {
@@ -402,7 +412,7 @@ async function generateText(
     for (const model of CLOUDFLARE_MODELS) {
       if (isCoolingDown(`cf:${model}`)) continue;
       try {
-        const text = await runCloudflareWorkerAI(env, model, messages);
+        const text = await runCloudflareWorkerAI(env, model, messages, options.maxOutputTokens ?? 2048);
         if (text.trim()) return { text, provider: "cloudflare", model };
       } catch {
         coolDown(`cf:${model}`, SHORT_COOLDOWN_MS);
@@ -481,13 +491,29 @@ async function handleCv(request: Request, env: Env): Promise<Response> {
     }
     const profile = (body.profile && typeof body.profile === "object" ? body.profile : {}) as Partial<CvProfile>;
     const job = (body.job && typeof body.job === "object" ? body.job : {}) as CvJobContext;
-    const generated = await generateText(env, buildCvAdaptationMessages({ profile, cvText, job }), {
+    const input = { profile, cvText, job };
+    let generated = await generateText(env, buildCvAdaptationMessages(input), {
       allowCloudflare: true,
       maxOutputTokens: 4096,
     });
-    const result = sanitizeAdaptationResult(parseModelJson(generated.text));
+    let result = sanitizeAdaptationResult(parseModelJson(generated.text)) ?? salvageAdaptationResult(generated.text);
     if (!result) {
-      return json({ error: "L’IA n’a pas pu adapter le CV. Réessayez dans un instant." }, 502);
+      // Deuxième essai avec une invite compacte : évite les réponses tronquées ou hors format.
+      generated = await generateText(env, buildCompactCvAdaptationMessages(input), {
+        allowCloudflare: true,
+        maxOutputTokens: 4096,
+      });
+      result = sanitizeAdaptationResult(parseModelJson(generated.text)) ?? salvageAdaptationResult(generated.text);
+    }
+    if (!result) {
+      // Dernier recours : adaptation construite uniquement avec le CV et le profil vérifiés.
+      result = buildFallbackAdaptation(input);
+      return json({
+        ...result,
+        provider: "profil vérifié",
+        model: "",
+        warning: "L’IA était momentanément indisponible : adaptation de secours construite à partir de votre CV et de votre profil vérifiés.",
+      });
     }
     return json({ ...result, provider: generated.provider, model: generated.model });
   }
@@ -980,6 +1006,40 @@ async function handleOrganizationOffers(request: Request, env: Env, url: URL): P
   return json({ error: "Méthode non autorisée." }, 405);
 }
 
+async function handleImpactGenerate(request: Request, env: Env): Promise<Response> {
+  const user = await verifyUser(request, env);
+  if (!user) return json({ error: "Session invalide ou expirée. Reconnectez-vous." }, 401);
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) {
+    return json({ error: "La demande est trop volumineuse pour être traitée." }, 413);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return json({ error: "Requête invalide." }, 400);
+  }
+  const input = normalizeImpactInput(parsed);
+  if (input.idea.length < 10) {
+    return json({ error: "Décrivez votre idée de projet en quelques phrases (10 caractères minimum)." }, 422);
+  }
+  const generated = await generateText(env, buildImpactGenerateMessages(input), {
+    allowCloudflare: true,
+    maxOutputTokens: 4096,
+  });
+  let content = sanitizeGeneratedProject(parseModelJson(generated.text));
+  if (!content) {
+    content = buildImpactDraftFallback(input);
+    return json({
+      ...content,
+      provider: "brouillon structuré",
+      model: "",
+      warning: "L’IA était momentanément indisponible : un brouillon structuré a été créé à partir de votre demande. Complétez les mentions « [À compléter] ».",
+    });
+  }
+  return json({ ...content, provider: generated.provider, model: generated.model });
+}
+
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
@@ -1019,6 +1079,12 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
       if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
       return handleJobDiscovery(request, env);
+    }
+
+    if (url.pathname === "/api/impact/generate") {
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+      if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+      return handleImpactGenerate(request, env);
     }
 
     if (url.pathname === "/api/org/offers" || url.pathname.startsWith("/api/org/offers/")) {

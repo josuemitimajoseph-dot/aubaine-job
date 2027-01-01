@@ -16,6 +16,7 @@ const sections = [
   { nav: "Formation gratuite", heading: "Espace AUBAINE Formation gratuit" },
   { nav: "Boussole carrière", heading: "Boussole de carrière" },
   { nav: "Aubaine Talent", heading: "Les RH ont enfin" },
+  { nav: "Impact & financements", heading: "AUBAINE IMPACT & Financement" },
 ] as const;
 
 function collectErrors(page: Page): string[] {
@@ -62,7 +63,7 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
   expect(loadedAfter.some((name) => /TalentHub/.test(name))).toBe(true);
 
   await page.locator("nav.main-nav button", { hasText: "Paramètres" }).click();
-  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.5.0");
+  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.6.0");
   await expect(page.locator(".connection-card")).toContainText("Enregistré sur cet appareil");
   expect(errors).toEqual([]);
 });
@@ -309,7 +310,32 @@ test("changement de langue FR/EN persistant après rechargement", async ({ page 
   expect(errors).toEqual([]);
 });
 
-test("accessibilité WCAG A/AA sur les douze sections", async ({ page }) => {
+test("AUBAINE IMPACT : lien direct /impact, projet, budget et persistance", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/impact");
+  await expect(page.locator("main h1").first()).toContainText("AUBAINE IMPACT & Financement");
+  await expect(page.locator("main")).toContainText("aucune candidature ni demande n’est envoyée");
+  await page.getByRole("button", { name: "Projet vierge", exact: true }).click();
+  await expect(page.locator("main h1").first()).toContainText("AUBAINE IMPACT & Financement");
+  await page.getByLabel("Titre du projet").fill("Eau saine au Nord-Kivu");
+  await page.getByRole("button", { name: "Ajouter une ligne" }).click();
+  await page.getByLabel("Libellé").fill("Forage équipé");
+  await page.getByLabel("Quantité").fill("2");
+  await page.getByLabel("Coût unitaire").fill("1500");
+  await page.getByRole("button", { name: "Enregistrer le projet" }).click();
+  await expect(page.getByText("Projet enregistré.")).toBeVisible();
+  await expect(page.locator(".impact-total")).toContainText("3");
+  await page.getByRole("button", { name: "Retour aux projets" }).first().click();
+  await expect(page.locator(".impact-card h3")).toContainText("Eau saine au Nord-Kivu");
+  await page.reload();
+  await expect(page.locator("main h1").first()).toContainText("AUBAINE IMPACT & Financement");
+  await page.getByRole("tab", { name: "Projets" }).click();
+  await expect(page.locator(".impact-card h3")).toContainText("Eau saine au Nord-Kivu");
+  await expect(page).toHaveURL(/\/impact$/);
+  expect(errors).toEqual([]);
+});
+
+test("accessibilité WCAG A/AA sur toutes les sections", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
   await expect(page.locator("main h1")).toContainText("Bonjour.");
