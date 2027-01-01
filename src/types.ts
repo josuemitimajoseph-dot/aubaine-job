@@ -10,8 +10,7 @@ export type AppSection =
   | "settings"
   | "compass"
   | "formation"
-  | "talent"
-  | "access";
+  | "talent";
 
 export type ApplicationStatus =
   | "discovered"

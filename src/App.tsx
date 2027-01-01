@@ -63,7 +63,6 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AuthScreen, PasswordRecoveryScreen } from "./pages/AuthScreens";
 import { AccessGateScreen } from "./pages/AccessGate";
-import { AccessRequestsPage } from "./pages/AccessRequestsPage";
 import { ApplicationsPage } from "./pages/ApplicationsPage";
 import { CvPage } from "./pages/CvPage";
 import { SearchPage } from "./pages/SearchPage";
@@ -130,7 +129,6 @@ function App() {
   const [autoSettings, setAutoSettings] = useState<AutoPilotSettings>(() => loadAutoPilot());
   const autoRunning = useRef(false);
   const accessAllowed = !supabase || isAccessAllowed(access?.status);
-  const isOwner = Boolean(supabase && user) && access?.status === "owner";
 
   useEffect(() => {
     const client = supabase;
@@ -522,7 +520,6 @@ function App() {
     ...navigation,
     ...talentNavigation,
     ...formationNavigation,
-    ...(isOwner ? [{ id: "access" as const, labelKey: "nav.access" as const }] : []),
   ].find((item) => item.id === section);
   const activeSection = activeEntry ? t(activeEntry.labelKey) : t("nav.overview");
   const sectionContent: Record<AppSection, ReactNode> = {
@@ -596,14 +593,6 @@ function App() {
       />
     ),
     talent: <TalentHubPage onNavigate={setSection} />,
-    access: isOwner && user?.email
-      ? <AccessRequestsPage ownerEmail={user.email} />
-      : (
-        <div className="empty-state">
-          <h2>Accès réservé</h2>
-          <p>Seul le propriétaire peut gérer les demandes d’accès.</p>
-        </div>
-      ),
     settings: <SettingsPage
       isLocalMode={isLocalMode}
       workspace={workspace}
@@ -690,24 +679,6 @@ function App() {
             </button>
           ))}
         </nav>
-        {isOwner && (
-          <>
-            <div className="workspace-label" style={{ marginTop: 24 }}>ADMINISTRATION</div>
-            <nav className="main-nav" aria-label="Administration">
-              <button
-                className={`nav-link ${section === "access" ? "nav-link-active" : ""}`}
-                onClick={() => {
-                  setSection("access");
-                  setIsMobileNavOpen(false);
-                }}
-                aria-current={section === "access" ? "page" : undefined}
-              >
-                <ShieldCheck size={18} />
-                <span>{t("nav.access")}</span>
-              </button>
-            </nav>
-          </>
-        )}
         <div className="sidebar-bottom">
           <div className={`connection-card ${isLocalMode ? "connection-local" : ""}`}>
             <span className="connection-dot" />

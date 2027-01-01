@@ -61,7 +61,6 @@ const fr = {
   "nav.formation": "Formation gratuite",
   "nav.compass": "Boussole carrière",
   "nav.talent": "Aubaine Talent",
-  "nav.access": "Accès & autorisations",
 
   // Vue d'ensemble
   "overview.greeting": ({ name }) => `Bonjour${name}.`,
@@ -200,7 +199,6 @@ const en: Record<MessageKey, Message> = {
   "nav.formation": "Free training",
   "nav.compass": "Career compass",
   "nav.talent": "Aubaine Talent",
-  "nav.access": "Access & approvals",
 
   "overview.greeting": ({ name }) => `Hello${name}.`,
   "overview.description": "Keep track of your applications and choose the next useful step.",
