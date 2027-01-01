@@ -159,21 +159,39 @@
     const button = $("issue-submit");
     button.disabled = true;
     try {
-      const result = await api("/rest/v1/rpc/issue_access_code", {
-        method: "POST",
-        body: JSON.stringify({
-          p_email: email,
-          p_full_name: $("issue-name").value.trim(),
-          p_phone: $("issue-phone").value.trim(),
-          p_validity_days: validity,
-        }),
-      });
+      const payload = {
+        p_email: email,
+        p_full_name: $("issue-name").value.trim(),
+        p_phone: $("issue-phone").value.trim(),
+      };
+      let migrated = true;
+      let result;
+      try {
+        result = await api("/rest/v1/rpc/issue_access_code", {
+          method: "POST",
+          body: JSON.stringify(Object.assign({}, payload, { p_validity_days: validity })),
+        });
+      } catch (err) {
+        const notMigrated = err.status === 404 || /PGRST202|Could not find the function/i.test(err.message);
+        if (!notMigrated) throw err;
+        // Compatibilité : la base n'a pas encore la migration de validité (fonction 4 arguments, 7 jours).
+        migrated = false;
+        result = await api("/rest/v1/rpc/issue_access_code", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
       if (!result || result.ok !== true) throw new Error((result && result.message) || "Génération refusée");
-      showCode(result.code, email, result.expires_at, result.validity_days || validity);
-      showMessage("Code généré pour " + email + " (valable " + (result.validity_days || validity) + " jours). Transmettez-le à l’utilisateur.", true);
+      const effectiveDays = migrated ? (result.validity_days || validity) : 7;
+      showCode(result.code, email, result.expires_at, effectiveDays);
+      showMessage(
+        "Code généré pour " + email + " (valable " + effectiveDays + " jours). Transmettez-le à l’utilisateur." +
+        (migrated ? "" : " Durée personnalisée indisponible : exécutez la migration 20270101010000_access_validity.sql dans Supabase."),
+        true,
+      );
       await loadRows();
     } catch (err) {
-      showMessage(err.message + " — si la durée de validité n’est pas prise en charge, exécutez la migration 20270101010000_access_validity.sql.", false);
+      showMessage(err.message, false);
     } finally {
       button.disabled = false;
     }
