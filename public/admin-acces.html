@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Administration des accès — AUBAINE JOB</title>
+  <style>
+    :root{--ink:#15283a;--muted:#5e6f7b;--accent:#0f6a8b;--accent-dark:#0a4e68;--border:#dbe6ec;--bg:#f3f7f9;--ok:#2f7865;--warn:#9c3e2d}
+    *{box-sizing:border-box}body{margin:0;font:15px/1.55 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+    .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.04em;color:var(--accent);margin-bottom:18px}
+    .brand span{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--accent);color:#fff;font-size:13px}
+    h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 8px}.muted{color:var(--muted);font-size:13px}
+    .card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:22px;margin:18px 0}
+    label{display:block;font-size:12px;font-weight:700;margin:12px 0 5px}
+    input,select{width:100%;padding:10px 12px;border:1px solid #c8d6df;border-radius:8px;font:inherit;background:#fff}
+    .btn{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border:0;border-radius:8px;font:inherit;font-weight:700;cursor:pointer}
+    .btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{background:var(--accent-dark)}
+    .btn-outline{background:#fff;border:1px solid #c8d6df;color:var(--ink)}
+    .btn-danger{background:#fff;border:1px solid #efc8c0;color:var(--warn)}
+    .btn-sm{padding:6px 10px;font-size:12px}.btn:disabled{opacity:.55;cursor:not-allowed}
+    .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+    .alert{padding:12px 14px;border-radius:8px;font-size:13px;margin:12px 0}
+    .alert-warn{background:#fff4f1;border:1px solid #f1c8bf;color:var(--warn)}
+    .alert-ok{background:#eaf5ef;border:1px solid #cfe3d8;color:var(--ok)}
+    .table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+    th,td{text-align:left;padding:10px;border-bottom:1px solid #e8eef1;vertical-align:top}th{background:#f7fafb;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+    .badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:700}
+    .b-pending{background:#fff4e5;color:#9a5a00}.b-approved{background:#eaf5ef;color:var(--ok)}.b-refused{background:#fff0ed;color:var(--warn)}
+    .actions{display:flex;flex-wrap:wrap;gap:6px}.code-box{background:#eef7fa;border:1px solid #cfe3ed;border-radius:8px;padding:12px;margin:10px 0;font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:800;letter-spacing:.08em}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand"><span>AS</span> AUBAINE JOB · ESPACE CONCEPTEUR</div>
+    <h1>Autorisation d’accès</h1>
+    <p class="muted">Espace indépendant, réservé à l’administrateur concepteur. Aucun utilisateur de l’application ne peut générer ni consulter les codes d’accès.</p>
+
+    <div id="setup-warning" class="alert alert-warn hidden">
+      <strong>Base Supabase non activée pour les accès.</strong> Exécutez une fois
+      <code>supabase/migrations/20261231000000_access_requests.sql</code> dans le SQL Editor du projet
+      <code>rqfmlnxkrnbldcktoeph</code> (ou <code>20270101000000_auto_access_codes.sql</code> si la première migration existe déjà).
+    </div>
+    <div id="message" class="alert hidden" role="status"></div>
+
+    <section id="login-card" class="card">
+      <h2>Connexion administrateur concepteur</h2>
+      <p class="muted">Seules les adresses du concepteur sont autorisées ; le droit est vérifié côté Supabase (RLS <code>is_app_owner()</code>).</p>
+      <form id="login-form">
+        <label for="email">E-mail</label><input id="email" type="email" required autocomplete="username" placeholder="josuemitimajoseph@gmail.com">
+        <label for="password">Mot de passe</label><input id="password" type="password" required autocomplete="current-password">
+        <div style="margin-top:16px"><button class="btn btn-primary" type="submit">Ouvrir l’espace d’accès</button></div>
+      </form>
+    </section>
+
+    <section id="console" class="hidden">
+      <div class="card">
+        <div class="row">
+          <div><h2>Demandes d’accès</h2><p id="owner-line" class="muted"></p></div>
+          <div class="actions">
+            <button id="refresh" class="btn btn-outline btn-sm" type="button">Actualiser</button>
+            <button id="logout" class="btn btn-danger btn-sm" type="button">Déconnexion</button>
+          </div>
+        </div>
+        <div class="actions" style="margin:14px 0">
+          <button class="btn btn-outline btn-sm" data-filter="all" type="button">Toutes</button>
+          <button class="btn btn-outline btn-sm" data-filter="pending" type="button">En attente</button>
+          <button class="btn btn-outline btn-sm" data-filter="approved" type="button">Approuvé</button>
+          <button class="btn btn-outline btn-sm" data-filter="refused" type="button">Refusé</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr>
+          <th>Utilisateur</th><th>Téléphone</th><th>Motif</th><th>Statut</th><th>Actions (concepteur)</th>
+        </tr></thead><tbody id="rows"></tbody></table></div>
+      </div>
+
+      <div class="card">
+        <h2>Émettre un code pour un utilisateur</h2>
+        <p class="muted">Un code à 8 caractères, valable 7 jours et à usage unique, est généré côté serveur. Seul le concepteur peut l’émettre.</p>
+        <form id="issue-form">
+          <label for="issue-email">E-mail</label><input id="issue-email" type="email" required>
+          <label for="issue-name">Nom complet</label><input id="issue-name" type="text">
+          <label for="issue-phone">Téléphone / WhatsApp</label><input id="issue-phone" type="tel">
+          <div style="margin-top:14px"><button class="btn btn-primary" type="submit">Générer le code d’accès</button></div>
+        </form>
+      </div>
+
+      <div id="code-result" class="card hidden">
+        <h2>Code généré</h2>
+        <p class="muted">Transmettez ce code à l’utilisateur par WhatsApp ou e-mail. Il ne sera plus affiché après fermeture.</p>
+        <div id="code-value" class="code-box"></div>
+        <div id="code-links" class="actions"></div>
+      </div>
+    </section>
+  </div>
+  <script src="/admin-acces.js"></script>
+</body>
+</html>

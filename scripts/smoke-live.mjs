@@ -49,6 +49,15 @@ try {
   const guideHtml = await guide.text();
   check("Guide HTML répond 200", guide.status === 200 && guideHtml.includes("AUBAINE JOB"), `HTTP ${guide.status}`);
 
+  const admin = await get("/admin-acces.html");
+  const adminHtml = await admin.text();
+  check("Espace accès concepteur servi", admin.status === 200 && adminHtml.includes("AUBAINE JOB · ESPACE CONCEPTEUR"), `HTTP ${admin.status}`);
+  const adminJs = await get("/admin-acces.js");
+  const adminScript = await adminJs.text();
+  check("Console concepteur (issue_access_code) servie",
+    adminJs.status === 200 && (adminJs.headers.get("content-type") || "").includes("javascript") &&
+    adminScript.includes("issue_access_code") && adminScript.includes("is_app_owner"), `HTTP ${adminJs.status}`);
+
   const manifest = await get("/manifest.webmanifest");
   const manifestBody = await manifest.json().catch(() => null);
   check("Manifeste PWA valide", manifest.status === 200 && Boolean(manifestBody?.name), `HTTP ${manifest.status}`);
