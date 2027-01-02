@@ -65,7 +65,7 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
   expect(loadedAfter.some((name) => /TalentHub/.test(name))).toBe(true);
 
   await page.locator("nav.main-nav button", { hasText: "Paramètres" }).click();
-  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.7.0");
+  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.8.0");
   await expect(page.locator(".connection-card")).toContainText("Enregistré sur cet appareil");
   expect(errors).toEqual([]);
 });
@@ -382,6 +382,163 @@ test("Copilote carrière : lien direct /copilote, briefing, radar et simulateur 
   await page.getByRole("tab", { name: "Simulateur d’entretien" }).click();
   await expect(page.locator("#cp-panel-simulator .cp-eval").first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("Copilote carrière : exports .ics et plan d’action, transparence du score et comparaison d’offres", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/copilote");
+  await expect(page.locator("main h1").first()).toContainText("Copilote carrière");
+
+  // Prépare des échéances futures réelles pour vérifier les exports sans dépendre de la date du jour.
+  const seeded = await page.evaluate(() => {
+    const key = "capemploi360-workspace-v1";
+    const workspace = JSON.parse(localStorage.getItem(key) ?? "null") as {
+      applications?: Array<Record<string, unknown>>;
+    } | null;
+    if (!workspace || !Array.isArray(workspace.applications) || workspace.applications.length < 3) return false;
+    workspace.applications = workspace.applications.map((app, index) =>
+      index === 0
+        ? {
+            ...app,
+            status: "submitted",
+            appliedAt: "2027-01-01",
+            followUpAt: "2099-01-15",
+            notes: "Échéance : 2099-02-20\nExemple de test pour l’agenda.",
+          }
+        : index === 1
+          ? { ...app, followUpAt: "2099-03-01" }
+          : app,
+    );
+    localStorage.setItem(key, JSON.stringify(workspace));
+    return true;
+  });
+  expect(seeded).toBe(true);
+  await page.reload();
+  await expect(page.locator("main h1").first()).toContainText("Copilote carrière");
+
+  const exportBar = page.locator(".cp-export-bar");
+  await expect(exportBar).toBeVisible();
+  await expect(exportBar.getByRole("button", { name: "Agenda (.ics · 3)" })).toBeEnabled();
+
+  const planDownloadPromise = page.waitForEvent("download");
+  await exportBar.getByRole("button", { name: /Plan d’action \(HTML\)/ }).click();
+  const planDownload = await planDownloadPromise;
+  expect(planDownload.suggestedFilename()).toMatch(/^aubaine-job-action-plan-\d{4}-\d{2}-\d{2}\.html$/);
+  const planPath = await planDownload.path();
+  const planHtml = await readFile(planPath, "utf8");
+  expect(planHtml).toContain("Plan d’action du jour");
+  expect(planHtml).toContain("Chargé·e de projet junior");
+  expect(planHtml).toContain("ni une probabilité de réponse");
+  expect(planHtml).not.toMatch(/<script/i);
+
+  const icsDownloadPromise = page.waitForEvent("download");
+  await exportBar.getByRole("button", { name: /Agenda \(\.ics · 3\)/ }).click();
+  const icsDownload = await icsDownloadPromise;
+  expect(icsDownload.suggestedFilename()).toMatch(/^aubaine-job-calendar-\d{4}-\d{2}-\d{2}\.ics$/);
+  const icsPath = await icsDownload.path();
+  const icsText = await readFile(icsPath, "utf8");
+  expect(icsText).toContain("BEGIN:VCALENDAR\r\n");
+  expect(icsText).toContain("DTSTART;VALUE=DATE:20990115");
+  expect(icsText).toContain("DTSTART;VALUE=DATE:20990220");
+  expect(icsText).toContain("DTSTART;VALUE=DATE:20990301");
+  expect(icsText.match(/BEGIN:VEVENT/g)).toHaveLength(3);
+  expect(icsText.endsWith("END:VCALENDAR\r\n")).toBe(true);
+  await expect(exportBar.locator(".cp-export-status")).toHaveText("Agenda téléchargé (3 événements).");
+
+  await page.getByRole("tab", { name: "Radar d’opportunités" }).click();
+  const radar = page.locator("#cp-panel-radar");
+  await expect(radar).toBeVisible();
+
+  // Transparence du score : les 5 pondérations et la somme de chaque dossier sont explicites.
+  await expect(radar.locator(".cp-weights-list li")).toHaveCount(5);
+  await expect(radar.locator(".cp-weight-max")).toHaveText(["30 pts", "20 pts", "25 pts", "15 pts", "10 pts"]);
+  await expect(radar.locator(".cp-weights")).toContainText("Comment l’indice est calculé");
+  const radarCards = radar.locator(".cp-radar-card");
+  const cardCount = await radarCards.count();
+  expect(cardCount).toBeGreaterThanOrEqual(3);
+  await expect(radar.locator(".cp-factor-sum")).toHaveCount(cardCount);
+  const firstSum = await radar.locator(".cp-factor-sum").first().innerText();
+  expect(firstSum).toMatch(/^Somme des 5 facteurs : \d+ \+ \d+ \+ \d+ \+ \d+ \+ \d+ = \d+\/100$/);
+  const sumTotal = Number(firstSum.match(/= (\d+)\/100$/)?.[1] ?? -1);
+  const partsTotal = firstSum
+    .replace(/^Somme des 5 facteurs : /, "")
+    .split(" = ")[0]
+    .split(" + ")
+    .map(Number)
+    .reduce((sum, value) => sum + value, 0);
+  expect(sumTotal).toBe(Math.min(100, partsTotal));
+
+  // Comparaison : 2 offres cochées, tableau côte à côte et meilleurs scores signalés.
+  const compare = radar.locator(".cp-compare");
+  await expect(compare).toContainText("Comparer 2 à 3 offres");
+  await expect(compare).toContainText("Sélectionnez au moins 2 offres");
+  await expect(compare.locator(".cp-compare-table")).toHaveCount(0);
+  const boxes = radar.locator(".cp-compare-toggle input[type=checkbox]");
+  await expect(boxes).toHaveCount(cardCount);
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await expect(compare.locator(".cp-compare-table")).toBeVisible();
+  await expect(compare.locator("thead th")).toHaveCount(3);
+  await expect(compare.locator("tbody th")).toHaveText([
+    "Indice d’opportunité",
+    "Adéquation",
+    "Délai",
+    "Dossier",
+    "Canal",
+    "Étape",
+    "Statut",
+    "Prochaine étape",
+  ]);
+  await expect(compare.locator(".cp-compare-best").first()).toBeVisible();
+  if (cardCount >= 3) {
+    // Une troisième offre peut être ajoutée ; au-delà de trois, la case est désactivée.
+    await boxes.nth(2).check();
+    await expect(compare.locator("thead th")).toHaveCount(4);
+    await expect(compare).toContainText("Trois offres au maximum.");
+    if (cardCount > 3) await expect(boxes.nth(3)).toBeDisabled();
+  }
+
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(axe.violations).toEqual([]);
+
+  await compare.getByRole("button", { name: "Tout effacer" }).click();
+  await expect(compare.locator(".cp-compare-table")).toHaveCount(0);
+  await expect(boxes.nth(0)).not.toBeChecked();
+  if (cardCount >= 3) await expect(boxes.nth(2)).not.toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test("PWA : page hors-ligne, Service Worker déclaré et bandeau hors-ligne", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main h1")).toContainText("Bonjour.");
+  await expect(page.locator(".offline-notice")).toHaveCount(0);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(page.locator(".offline-notice")).toBeVisible();
+  await expect(page.locator(".offline-notice")).toContainText("Hors ligne.");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(".offline-notice")).toHaveCount(0);
+
+  const sw = await page.request.get("/sw.js");
+  expect(sw.status()).toBe(200);
+  expect(sw.headers()["content-type"] ?? "").toContain("javascript");
+  const swText = await sw.text();
+  expect(swText).toContain("/offline.html");
+  expect(swText).toContain('addEventListener("fetch"');
+  expect(swText).toContain("aubaine-job-shell-v1");
+
+  const offlinePage = await page.request.get("/offline.html");
+  expect(offlinePage.status()).toBe(200);
+  const offlineHtml = await offlinePage.text();
+  expect(offlineHtml).toContain("Vous êtes hors ligne");
+  expect(offlineHtml).toContain("AUBAINE JOB");
+  expect(offlineHtml).not.toMatch(/<script/i);
+
+  await page.goto("/offline.html");
+  await expect(page.locator("h1")).toContainText("Vous êtes hors ligne");
+  await expect(page.getByRole("link", { name: "Réessayer / Try again" })).toBeVisible();
 });
 
 test("accessibilité WCAG A/AA sur toutes les sections", async ({ page }) => {

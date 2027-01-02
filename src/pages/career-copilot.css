@@ -496,12 +496,286 @@
 
 .cp-radar-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
 }
 
 .cp-radar-actions .button {
   min-height: 36px;
   font-size: 11.5px;
+}
+
+/* ---------- Exports du briefing ---------- */
+
+.cp-export-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 12px;
+  padding: 12px 14px;
+  border: 1px solid #dfe8ed;
+  border-radius: 10px;
+  background: #f7fafb;
+}
+
+.cp-export-bar .button {
+  min-height: 38px;
+  font-size: 11.5px;
+}
+
+.cp-export-bar .button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cp-export-note {
+  color: #4d6273;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cp-export-status:empty {
+  display: none;
+}
+
+/* ---------- Transparence du score ---------- */
+
+.cp-weights {
+  display: grid;
+  gap: 10px;
+  padding: 15px 16px;
+  border: 1px solid #dfe8ed;
+  border-radius: 12px;
+  background: #f7fafb;
+}
+
+.cp-weights-head h3 {
+  margin: 0 0 3px;
+  color: #182f43;
+  font-size: 13.5px;
+  font-weight: 750;
+}
+
+.cp-weights-head p {
+  margin: 0;
+  color: #4d6273;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.cp-weights-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cp-weights-list li {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 10px 11px;
+  border: 1px solid #e1e9ee;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.cp-weight-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #1d3347;
+  font-size: 12px;
+}
+
+.cp-weight-top strong {
+  font-weight: 750;
+}
+
+.cp-weight-max {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #1c5646;
+  background: #e1f1ea;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.cp-weight-rule {
+  color: #4d6273;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cp-factor-sum {
+  margin: 0;
+  color: #4d6273;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+/* ---------- Comparateur d'offres ---------- */
+
+.cp-compare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #2f485c;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.cp-compare-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #23665a;
+  cursor: pointer;
+}
+
+.cp-compare-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cp-compare-disabled input {
+  cursor: not-allowed;
+}
+
+.cp-compare {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #d6e4ee;
+  border-radius: 12px;
+  background: #fafcfd;
+}
+
+.cp-compare-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.cp-compare-head > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cp-compare-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #182f43;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.cp-compare-head h3 svg {
+  flex: 0 0 auto;
+  color: #23665a;
+}
+
+.cp-compare-head p {
+  margin: 0;
+  color: #4d6273;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.cp-compare-head .cp-compare-max {
+  color: #7a4610;
+  font-weight: 650;
+}
+
+.cp-compare-clear {
+  min-height: 36px;
+  font-size: 11.5px;
+}
+
+.cp-compare-wrap {
+  overflow-x: auto;
+  border: 1px solid #dfe8ed;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.cp-compare-wrap:focus-visible {
+  outline: 3px solid rgba(198, 90, 68, 0.55);
+  outline-offset: 2px;
+}
+
+.cp-compare-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.cp-compare-table th,
+.cp-compare-table td {
+  padding: 9px 11px;
+  border-bottom: 1px solid #e3ebf0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.cp-compare-table tbody tr:last-child th,
+.cp-compare-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cp-compare-table thead th {
+  background: #eef3f6;
+  color: #213a4f;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.cp-compare-table tbody th {
+  width: 28%;
+  color: #2b4458;
+  background: #f7fafb;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.cp-compare-offer,
+.cp-compare-company {
+  display: block;
+}
+
+.cp-compare-offer {
+  color: #182f43;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.cp-compare-company {
+  color: #536878;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cp-compare-best {
+  color: #174c3e;
+  background: #e8f5ef;
+  font-weight: 750;
 }
 
 /* ---------- Simulateur ---------- */
@@ -878,6 +1152,8 @@
   .cp-brief-action { grid-column: 1 / -1; justify-self: start; }
   .cp-factors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cp-radar-actions { justify-content: flex-start; }
+  .cp-export-bar { align-items: flex-start; }
+  .cp-compare { padding: 13px; }
   .cp-tabs { width: 100%; }
   .cp-tab { flex: 1 1 auto; justify-content: center; }
 }

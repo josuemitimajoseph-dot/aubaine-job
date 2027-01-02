@@ -20,6 +20,7 @@ import {
   Sparkles,
   UserRound,
   Users,
+  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -144,9 +145,23 @@ function App() {
   );
   const [toast, setToast] = useState("");
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
   const [autoSettings, setAutoSettings] = useState<AutoPilotSettings>(() => loadAutoPilot());
   const autoRunning = useRef(false);
   const accessAllowed = !supabase || isAccessAllowed(access?.status);
+
+  // Bandeau hors-ligne : signale la perte de réseau sans bloquer la consultation des données locales.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
 
   useEffect(() => {
     const client = supabase;
@@ -767,6 +782,12 @@ function App() {
           </div>
         </header>
         <div className="page-content">
+          {!isOnline && (
+            <div className="offline-notice" role="status">
+              <WifiOff size={16} aria-hidden="true" />
+              <span><strong>{t("shell.offlineTitle")}</strong> {t("shell.offlineText")}</span>
+            </div>
+          )}
           {isLocalMode && workspace.applications.some((item) => item.isDemo) && (
             <div className="demo-notice" role="note">
               <Sparkles size={16} />

@@ -2,6 +2,24 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.8.0] — 2 janvier 2027
+
+### PWA hors-ligne
+- Service Worker `public/sw.js` (cache `aubaine-job-shell-v1`) : précache de la coquille `/`, de `/offline.html`, du manifeste et des icônes ; **navigation** en réseau d’abord puis repli sur la coquille en cache puis sur la page hors-ligne ; **assets hachés `/assets/`** en cache d’abord ; autres fichiers same-origin en réseau puis cache ; nettoyage des anciens caches à l’activation (`skipWaiting` + `clients.claim`). Aucune interception de `/api/`, `/sw.js`, des requêtes non-GET ni des origines externes (Supabase, Google) ; aucune donnée utilisateur n’est mise en cache par le Service Worker.
+- Enregistré uniquement en production (`import.meta.env.PROD`, scope `/`) dans `src/main.tsx` ; désactivé en développement et en E2E pour ne pas masquer les rechargements.
+- Page `public/offline.html` bilingue FR/EN sans script ; bandeau hors-ligne `.offline-notice` dans `src/App.tsx` piloté par les événements `online`/`offline`, clés i18n `shell.offlineTitle`/`shell.offlineText` (FR/EN).
+
+### Copilote carrière : exports, transparence et comparaison
+- **Exports locaux** depuis le briefing : plan d’action HTML autonome imprimable (`aubaine-job-action-plan-AAAA-MM-JJ.html`) et agenda iCalendar RFC 5545 (`aubaine-job-calendar-AAAA-MM-JJ.ics`, lignes repliées à 75 octets, `VALARM` à J-1) regroupant les dates limites et relances à venir des dossiers actifs ; bouton `.ics` désactivé s’il n’y a aucun événement ; fichiers générés dans le navigateur (`src/lib/copilot-export.ts`, `downloadBlob`), aucune donnée envoyée.
+- **Transparence du score** : bloc « Comment l’indice est calculé » détaillant les 5 pondérations (adéquation 30, délai 20, dossier 25, canal 15, étape 10) et somme explicite des 5 facteurs sur chaque dossier du radar.
+- **Comparateur d’offres (2 à 3)** : cases « Comparer » dans le radar, plafond de 3 (`MAX_COMPARISON_ITEMS`, `toggleComparisonSelection`, `buildOpportunityComparison`, `sumOpportunityFactors` dans `src/lib/career-copilot.ts`), tableau côte à côte (indice, 5 facteurs, statut, prochaine étape), meilleurs scores signalés (dont texte lisible par lecteur d’écran), bouton « Tout effacer », mention « indice indicatif, ni probabilité ni garantie ».
+- Tests : `src/lib/copilot-export.test.ts`, `worker/service-worker.test.ts` (Service Worker exécuté dans `node:vm` avec `caches`/`fetch` simulés), helpers de comparaison dans `src/lib/career-copilot.test.ts`, 2 tests E2E supplémentaires (exports + transparence + comparaison + axe ; PWA, bandeau hors-ligne, `/sw.js`, `/offline.html`). `scripts/smoke-live.mjs` enrichi : Service Worker et page hors-ligne servis en 200, enregistrement du Service Worker dans le bundle principal, chunk `CareerCopilot` contenant « Comparer 2 à 3 offres ».
+
+### Qualité et vérifications locales
+- `tsc -b` OK, `eslint .` 0 erreur, **415 tests** (44 fichiers), couverture **91,72 / 80,58 / 93,47 / 94,42**, build Vite OK, `check:chunks` OK (`dynamicDocx: true`, `dynamicJszip: true`, `staticDocx: false`, `staticJszip: false`), E2E **13/13**, axe-core **0 violation** sur **14 sections**.
+- Build : entrée `assets/index-C9lDa3UA.js`, chunk `assets/CareerCopilot-QWUkqlUA.js`, CSS `assets/CareerCopilot-B5pEzB9t.css` et `assets/index-Bc19n92j.css`.
+- Migration Supabase `20270101010000_access_validity.sql` toujours en attente d’exécution dans le SQL Editor ; l’application n’envoie pas encore `p_validity_days` (repli 4-args automatique dans `scripts/owner-access.mjs` et `public/admin-acces.js`).
+
 ## [1.7.0] — 2 janvier 2027
 
 ### Copilote carrière : « plus qu’un jobboard »

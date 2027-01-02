@@ -63,6 +63,21 @@ try {
   const manifestBody = await manifest.json().catch(() => null);
   check("Manifeste PWA valide", manifest.status === 200 && Boolean(manifestBody?.name), `HTTP ${manifest.status}`);
 
+  const sw = await get("/sw.js");
+  const swType = sw.headers.get("content-type") || "";
+  const swText = await sw.text();
+  check("Service Worker /sw.js servi en JavaScript",
+    sw.status === 200 && swType.includes("javascript") &&
+    swText.includes("/offline.html") && swText.includes('addEventListener("fetch"'),
+    `HTTP ${sw.status}, ${swType}`);
+  const offline = await get("/offline.html");
+  const offlineHtml = await offline.text();
+  check("Page hors-ligne /offline.html servie",
+    offline.status === 200 && offlineHtml.includes("Vous êtes hors ligne") && offlineHtml.includes("AUBAINE JOB"),
+    `HTTP ${offline.status}`);
+  check("Bundle principal : enregistrement du Service Worker",
+    Boolean(asset) && mainScript.includes("serviceWorker") && mainScript.includes("/sw.js"));
+
   const impactRoute = await get("/impact");
   const impactHtml = await impactRoute.text();
   check("Lien direct /impact servi par l'application", impactRoute.status === 200 && impactHtml.includes("assets/"), `HTTP ${impactRoute.status}`);
@@ -79,7 +94,8 @@ try {
     const chunkType = chunk.headers.get("content-type") || "";
     const chunkText = await chunk.text();
     check(`Chunk ${copilotChunk} servi en JavaScript`,
-      chunk.status === 200 && chunkType.includes("javascript") && chunkText.includes("Copilote carri"),
+      chunk.status === 200 && chunkType.includes("javascript") &&
+      chunkText.includes("Copilote carri") && chunkText.includes("Comparer 2 à 3 offres"),
       `HTTP ${chunk.status}, ${chunkType}`);
   }
 

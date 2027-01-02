@@ -3,6 +3,7 @@ import {
   assessOpportunity,
   buildDailyBriefing,
   buildInterviewQuestions,
+  buildOpportunityComparison,
   buildOpportunityRadar,
   copilotStorageKey,
   emptyCopilotStore,
@@ -12,6 +13,8 @@ import {
   missingProfileFields,
   recordInterviewAttempt,
   saveCopilotStore,
+  sumOpportunityFactors,
+  toggleComparisonSelection,
   type InterviewAttempt,
 } from "./career-copilot";
 import type { ApplicationRecord, CvAdaptation, CvDocument, MasterProfile } from "../types";
@@ -138,6 +141,41 @@ describe("radar d'opportunités", () => {
     const radar = buildOpportunityRadar([low, strong], { cvDocuments, cvAdaptations, now: NOW, today: TODAY });
     expect(radar.map((item) => item.applicationId)).toEqual(["strong", "low"]);
     expect(radar[0].index).toBeGreaterThan(radar[1].index);
+  });
+
+  it("reconstruit la somme des cinq facteurs sans dépasser 100", () => {
+    const assessment = assessOpportunity(makeApp(), { cvDocuments, cvAdaptations, now: NOW, today: TODAY });
+    expect(sumOpportunityFactors(assessment.factors)).toBe(assessment.index);
+    const capped = assessment.factors.map((factor) => ({ ...factor, points: factor.max }));
+    expect(sumOpportunityFactors(capped)).toBe(100);
+    expect(sumOpportunityFactors([])).toBe(0);
+  });
+});
+
+describe("comparaison d'offres", () => {
+  it("sélectionne puis retire une offre et plafonne à trois offres", () => {
+    expect(toggleComparisonSelection([], "a")).toEqual(["a"]);
+    expect(toggleComparisonSelection(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggleComparisonSelection(["a", "b"], "c")).toEqual(["a", "b", "c"]);
+    expect(toggleComparisonSelection(["a", "b", "c"], "d")).toEqual(["a", "b", "c"]);
+    expect(toggleComparisonSelection(["a", "b", "c"], "b")).toEqual(["a", "c"]);
+    expect(toggleComparisonSelection(["a"], "a")).toEqual([]);
+  });
+
+  it("compare les offres dans l'ordre choisi en ignorant doublons et inconnus", () => {
+    const first = makeApp({ id: "first", role: "Data Manager", company: "ONG A" });
+    const second = makeApp({ id: "second", role: "Analyste", company: "ONG B", matchScore: 50, status: "discovered" });
+    const third = makeApp({ id: "third", role: "Chargé de projet", company: "ONG C", notes: "" });
+    const comparison = buildOpportunityComparison(
+      [first, second, third],
+      { cvDocuments, cvAdaptations, now: NOW, today: TODAY },
+      ["second", "inconnu", "second", "first", "third", "first"],
+    );
+    expect(comparison.map((item) => item.applicationId)).toEqual(["second", "first", "third"]);
+    expect(comparison[0].index).toBeLessThan(comparison[1].index);
+    expect(comparison[0].role).toBe("Analyste");
+    expect(buildOpportunityComparison([first, second], { cvDocuments, cvAdaptations, now: NOW, today: TODAY }, ["first", "second"], 1))
+      .toHaveLength(1);
   });
 });
 

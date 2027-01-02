@@ -255,6 +255,46 @@ export function buildOpportunityRadar(applications: ApplicationRecord[], context
     .sort((a, b) => b.index - a.index || a.company.localeCompare(b.company, "fr") || a.role.localeCompare(b.role, "fr"));
 }
 
+/** Nombre maximal d'offres affichées côte à côte dans le comparateur. */
+export const MAX_COMPARISON_ITEMS = 3;
+
+/** Ajoute ou retire un dossier de la sélection de comparaison (3 offres maximum). */
+export function toggleComparisonSelection(current: string[], applicationId: string, max = MAX_COMPARISON_ITEMS): string[] {
+  if (current.includes(applicationId)) return current.filter((id) => id !== applicationId);
+  if (current.length >= max) return current;
+  return [...current, applicationId];
+}
+
+/**
+ * Sélectionne dans l'ordre choisi les dossiers à comparer.
+ * Les identifiants inconnus, les doublons et les dossiers au-delà de la limite sont ignorés.
+ */
+export function buildOpportunityComparison(
+  applications: ApplicationRecord[],
+  context: CopilotContext,
+  applicationIds: string[],
+  limit = MAX_COMPARISON_ITEMS,
+): OpportunityAssessment[] {
+  const safeLimit = Math.max(1, Math.min(limit, MAX_COMPARISON_ITEMS));
+  const byId = new Map(applications.map((app) => [app.id, app]));
+  const seen = new Set<string>();
+  const selected: OpportunityAssessment[] = [];
+  for (const id of applicationIds) {
+    if (selected.length >= safeLimit) break;
+    if (seen.has(id)) continue;
+    const app = byId.get(id);
+    if (!app) continue;
+    seen.add(id);
+    selected.push(assessOpportunity(app, context));
+  }
+  return selected;
+}
+
+/** Somme des points des cinq facteurs, plafonnée à 100 (identique à l'indice affiché). */
+export function sumOpportunityFactors(factors: OpportunityFactor[]): number {
+  return Math.max(0, Math.min(100, factors.reduce((sum, factor) => sum + factor.points, 0)));
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Briefing quotidien                                                         */
 /* -------------------------------------------------------------------------- */

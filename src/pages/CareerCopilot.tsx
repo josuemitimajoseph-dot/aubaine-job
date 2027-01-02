@@ -3,11 +3,14 @@ import {
   ArrowRight,
   BadgeCheck,
   CalendarClock,
+  CalendarPlus,
   CheckCircle2,
   CircleAlert,
   ClipboardList,
   Compass,
+  Download,
   FileText,
+  GitCompareArrows,
   Lightbulb,
   ListTodo,
   MessageSquareText,
@@ -17,19 +20,24 @@ import {
   Sparkles,
   Target,
   UserRound,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { PageHeading } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import {
+  MAX_COMPARISON_ITEMS,
   buildDailyBriefing,
   buildInterviewQuestions,
+  buildOpportunityComparison,
   buildOpportunityRadar,
   evaluateInterviewAnswer,
   latestAttemptFor,
   loadCopilotStore,
   recordInterviewAttempt,
   saveCopilotStore,
+  sumOpportunityFactors,
+  toggleComparisonSelection,
   type BriefingItem,
   type BriefingKind,
   type CopilotStore,
@@ -39,7 +47,10 @@ import {
   type InterviewStar,
   type OpportunityAssessment,
   type OpportunityFactor,
+  type OpportunityFactorKey,
 } from "../lib/career-copilot";
+import { buildActionPlanHtml, buildCopilotCalendarEvents, buildCopilotIcs } from "../lib/copilot-export";
+import { downloadBlob } from "../lib/report";
 import type {
   AppSection,
   ApplicationRecord,
@@ -171,6 +182,39 @@ const COPY = {
         channel_url: "Lien de l’offre seulement",
         channel_none: "Aucun canal renseigné",
       },
+      weightsTitle: "Comment l’indice est calculé",
+      weightsIntro: "Cinq facteurs observables, additionnés puis plafonnés à 100. Le détail des points est affiché sur chaque dossier.",
+      weights: {
+        fit: "Adéquation : score d’adéquation de l’offre ramené sur 30 (12 si l’offre n’est pas évaluée, 0 si un critère éliminatoire est signalé).",
+        timing: "Délai : urgence de la date limite (20 si elle tombe sous 2 jours) ou fraîcheur de la publication.",
+        dossier: "Dossier : 5 éléments prêts (CV principal, adaptation, lettre, contact ou lien, description) à 5 points chacun.",
+        channel: "Canal : e-mail direct 15, autre contact 12, lien de l’offre seul 9, aucun canal 3.",
+        status: "Étape : avancement du suivi, de la découverte (4) à l’entretien ou l’offre reçue (10).",
+      },
+      sumPrefix: "Somme des 5 facteurs",
+      compareTitle: "Comparer 2 à 3 offres",
+      compareIntro: "Cochez « Comparer » sur 2 ou 3 dossiers du radar pour les examiner côte à côte.",
+      comparePick: "Comparer",
+      compareAria: (role: string, company: string) => `Comparer ${role} · ${company}`,
+      compareMaxHint: "Trois offres au maximum.",
+      compareEmpty: "Sélectionnez au moins 2 offres pour afficher le tableau comparatif.",
+      compareClear: "Tout effacer",
+      compareCaption: "Comparaison des offres sélectionnées",
+      compareCriteria: "Critère",
+      compareIndex: "Indice d’opportunité",
+      compareStatus: "Statut",
+      compareNext: "Prochaine étape",
+      bestLabel: "meilleur score",
+      compareNote: "Comparaison fondée sur les mêmes 5 facteurs. Indice indicatif, ni probabilité ni garantie.",
+    },
+    exports: {
+      groupAria: "Exporter depuis le copilote",
+      plan: "Plan d’action (HTML)",
+      ics: (count: number) => `Agenda (.ics · ${count})`,
+      icsEmptyHint: "Aucune date limite ni relance à venir à exporter.",
+      note: "Fichiers générés dans votre navigateur ; aucune donnée n’est envoyée.",
+      planDone: "Plan d’action téléchargé.",
+      icsDone: (count: number) => `Agenda téléchargé (${count} événement${count > 1 ? "s" : ""}).`,
     },
     simulator: {
       kicker: "ENTRAÎNEMENT",
@@ -367,6 +411,39 @@ const COPY = {
         channel_url: "Job link only",
         channel_none: "No channel provided",
       },
+      weightsTitle: "How the index is calculated",
+      weightsIntro: "Five observable factors, added together and capped at 100. Each record shows its own points breakdown.",
+      weights: {
+        fit: "Fit: the job match score scaled to 30 (12 when the job is not assessed, 0 when a knock-out criterion is flagged).",
+        timing: "Timing: deadline urgency (20 when it falls within 2 days) or how fresh the publication is.",
+        dossier: "Application: 5 ready items (main CV, tailored version, cover letter, contact or link, description) worth 5 points each.",
+        channel: "Channel: direct e-mail 15, other contact 12, job link only 9, no channel 3.",
+        status: "Stage: tracking progress, from discovery (4) to interview or offer received (10).",
+      },
+      sumPrefix: "Sum of the 5 factors",
+      compareTitle: "Compare 2 to 3 jobs",
+      compareIntro: "Tick “Compare” on 2 or 3 records in the radar to examine them side by side.",
+      comparePick: "Compare",
+      compareAria: (role: string, company: string) => `Compare ${role} · ${company}`,
+      compareMaxHint: "Up to three jobs.",
+      compareEmpty: "Select at least 2 jobs to display the comparison table.",
+      compareClear: "Clear all",
+      compareCaption: "Comparison of selected jobs",
+      compareCriteria: "Criterion",
+      compareIndex: "Opportunity index",
+      compareStatus: "Status",
+      compareNext: "Next step",
+      bestLabel: "best score",
+      compareNote: "Comparison based on the same 5 factors. Indicative index, neither a probability nor a guarantee.",
+    },
+    exports: {
+      groupAria: "Export from the copilot",
+      plan: "Action plan (HTML)",
+      ics: (count: number) => `Calendar (.ics · ${count})`,
+      icsEmptyHint: "No upcoming deadline or follow-up to export.",
+      note: "Files generated in your browser; no data is sent.",
+      planDone: "Action plan downloaded.",
+      icsDone: (count: number) => `Calendar downloaded (${count} event${count > 1 ? "s" : ""}).`,
     },
     simulator: {
       kicker: "PRACTICE",
@@ -454,6 +531,19 @@ const TABS: { id: CopilotTab; icon: LucideIcon }[] = [
   { id: "radar", icon: Radar },
   { id: "simulator", icon: MessageSquareText },
 ];
+
+const FACTOR_ORDER: OpportunityFactorKey[] = ["fit", "timing", "dossier", "channel", "status"];
+const FACTOR_MAX: Record<OpportunityFactorKey, number> = {
+  fit: 30,
+  timing: 20,
+  dossier: 25,
+  channel: 15,
+  status: 10,
+};
+
+function factorPoints(item: OpportunityAssessment, key: OpportunityFactorKey): number {
+  return item.factors.find((factor) => factor.key === key)?.points ?? 0;
+}
 
 const BRIEFING_ICONS: Record<BriefingKind, LucideIcon> = {
   deadline: CalendarClock,
@@ -678,10 +768,19 @@ export function CareerCopilotPage({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [evaluations, setEvaluations] = useState<Record<string, InterviewEvaluation>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [exportStatus, setExportStatus] = useState("");
 
   useEffect(() => {
     setStore(loadCopilotStore(ownerKey));
   }, [ownerKey]);
+
+  useEffect(() => {
+    setCompareIds((previous) => {
+      const next = previous.filter((id) => applications.some((item) => item.id === id));
+      return next.length === previous.length ? previous : next;
+    });
+  }, [applications]);
 
   const briefing = useMemo(
     () => buildDailyBriefing({ applications, profile, cvDocuments, cvAdaptations, now, today }),
@@ -690,6 +789,14 @@ export function CareerCopilotPage({
   const radar = useMemo(
     () => buildOpportunityRadar(applications, { cvDocuments, cvAdaptations, now, today }),
     [applications, cvDocuments, cvAdaptations, now, today],
+  );
+  const calendarEvents = useMemo(
+    () => buildCopilotCalendarEvents(applications, { now, today, locale }),
+    [applications, now, today, locale],
+  );
+  const comparison = useMemo(
+    () => buildOpportunityComparison(applications, { cvDocuments, cvAdaptations, now, today }, compareIds),
+    [applications, cvDocuments, cvAdaptations, now, today, compareIds],
   );
   const selectedApp = applications.find((item) => item.id === selectedId) ?? applications[0] ?? null;
   const questions = useMemo(
@@ -705,6 +812,14 @@ export function CareerCopilotPage({
 
   const activeCount = applications.filter((item) => !["closed", "rejected"].includes(item.status)).length;
   const topIndex = radar[0]?.index ?? 0;
+  const compareActive = comparison.length >= 2;
+  const bestIndex = compareActive ? Math.max(...comparison.map((item) => item.index)) : 0;
+  const bestPointsByFactor = Object.fromEntries(
+    FACTOR_ORDER.map((key) => [
+      key,
+      compareActive ? Math.max(...comparison.map((item) => factorPoints(item, key))) : 0,
+    ]),
+  ) as Record<OpportunityFactorKey, number>;
 
   // Navigation clavier des onglets conforme au motif ARIA « tabs » (flèches, Début, Fin).
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -742,6 +857,23 @@ export function CareerCopilotPage({
       return;
     }
     onNavigate("applications");
+  };
+
+  const handleExportPlan = () => {
+    const html = buildActionPlanHtml({ applications, profile, cvDocuments, cvAdaptations, now, today, locale });
+    downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `aubaine-job-action-plan-${today}.html`);
+    setExportStatus(c.exports.planDone);
+  };
+
+  const handleExportIcs = () => {
+    if (calendarEvents.length === 0) return;
+    const ics = buildCopilotIcs(calendarEvents, { now, locale });
+    downloadBlob(new Blob([ics], { type: "text/calendar;charset=utf-8" }), `aubaine-job-calendar-${today}.ics`);
+    setExportStatus(c.exports.icsDone(calendarEvents.length));
+  };
+
+  const toggleCompare = (applicationId: string) => {
+    setCompareIds((previous) => toggleComparisonSelection(previous, applicationId));
   };
 
   const updateAnswer = (key: string, value: string) => {
@@ -846,6 +978,24 @@ export function CareerCopilotPage({
           </div>
           <span className="cp-count">{c.briefing.count(briefing.length)}</span>
         </div>
+        <div className="cp-export-bar" role="group" aria-label={c.exports.groupAria}>
+          <button type="button" className="button button-outline" onClick={handleExportPlan}>
+            <Download size={15} aria-hidden="true" /> {c.exports.plan}
+          </button>
+          <button
+            type="button"
+            className="button button-outline"
+            onClick={handleExportIcs}
+            disabled={calendarEvents.length === 0}
+            title={calendarEvents.length === 0 ? c.exports.icsEmptyHint : undefined}
+          >
+            <CalendarPlus size={15} aria-hidden="true" /> {c.exports.ics(calendarEvents.length)}
+          </button>
+          <span className="cp-export-note">
+            {calendarEvents.length === 0 ? c.exports.icsEmptyHint : c.exports.note}
+          </span>
+          <span className="cp-saved cp-export-status" role="status">{exportStatus}</span>
+        </div>
         {briefing.length === 0 ? (
           <div className="cp-empty">
             <ListTodo size={22} aria-hidden="true" />
@@ -896,6 +1046,23 @@ export function CareerCopilotPage({
           </div>
         </div>
         <p className="cp-disclaimer"><ShieldCheck size={15} aria-hidden="true" /> {c.radar.disclaimer}</p>
+        <section className="cp-weights" aria-labelledby="cp-weights-title">
+          <div className="cp-weights-head">
+            <h3 id="cp-weights-title">{c.radar.weightsTitle}</h3>
+            <p>{c.radar.weightsIntro}</p>
+          </div>
+          <ul className="cp-weights-list">
+            {FACTOR_ORDER.map((key) => (
+              <li key={key}>
+                <span className="cp-weight-top">
+                  <strong>{c.radar.factorLabels[key]}</strong>
+                  <span className="cp-weight-max">{FACTOR_MAX[key]} pts</span>
+                </span>
+                <span className="cp-weight-rule">{c.radar.weights[key]}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
         {radar.length === 0 ? (
           <div className="cp-empty">
             <Radar size={22} aria-hidden="true" />
@@ -929,7 +1096,27 @@ export function CareerCopilotPage({
                     </li>
                   ))}
                 </ul>
+                <p className="cp-factor-sum">
+                  {c.radar.sumPrefix} : {FACTOR_ORDER.map((key) => factorPoints(item, key)).join(" + ")} ={" "}
+                  {sumOpportunityFactors(item.factors)}/100
+                </p>
                 <div className="cp-radar-actions">
+                  <label
+                    className={`cp-compare-toggle ${
+                      !compareIds.includes(item.applicationId) && compareIds.length >= MAX_COMPARISON_ITEMS
+                        ? "cp-compare-disabled"
+                        : ""
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={compareIds.includes(item.applicationId)}
+                      disabled={!compareIds.includes(item.applicationId) && compareIds.length >= MAX_COMPARISON_ITEMS}
+                      onChange={() => toggleCompare(item.applicationId)}
+                      aria-label={c.radar.compareAria(item.role || "—", item.company || "—")}
+                    />
+                    <span>{c.radar.comparePick}</span>
+                  </label>
                   <button type="button" className="button button-outline" onClick={() => handleRadarAction(item)}>
                     {c.radar.actions[item.action]} <ArrowRight size={15} aria-hidden="true" />
                   </button>
@@ -937,6 +1124,88 @@ export function CareerCopilotPage({
               </li>
             ))}
           </ul>
+        )}
+        {radar.length > 1 && (
+          <section className="cp-compare" aria-labelledby="cp-compare-title">
+            <div className="cp-compare-head">
+              <div>
+                <h3 id="cp-compare-title">
+                  <GitCompareArrows size={16} aria-hidden="true" /> {c.radar.compareTitle}
+                </h3>
+                <p>{compareActive ? c.radar.compareNote : c.radar.compareEmpty}</p>
+                {compareIds.length >= MAX_COMPARISON_ITEMS && (
+                  <p className="cp-compare-max">{c.radar.compareMaxHint}</p>
+                )}
+              </div>
+              {compareIds.length > 0 && (
+                <button type="button" className="button button-outline cp-compare-clear" onClick={() => setCompareIds([])}>
+                  <X size={14} aria-hidden="true" /> {c.radar.compareClear}
+                </button>
+              )}
+            </div>
+            {compareActive && (
+              <div className="cp-compare-wrap" role="region" aria-label={c.radar.compareCaption} tabIndex={0}>
+                <table className="cp-compare-table">
+                  <caption className="cp-sr">{c.radar.compareCaption}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{c.radar.compareCriteria}</th>
+                      {comparison.map((item) => (
+                        <th scope="col" key={item.applicationId}>
+                          <span className="cp-compare-offer">{item.role || "—"}</span>
+                          <span className="cp-compare-company">{item.company || "—"}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">{c.radar.compareIndex}</th>
+                      {comparison.map((item) => {
+                        const best = bestIndex > 0 && item.index === bestIndex;
+                        return (
+                          <td key={item.applicationId} className={best ? "cp-compare-best" : undefined}>
+                            <strong>{item.index}/100</strong>
+                            {best && <span className="cp-sr"> ({c.radar.bestLabel})</span>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                    {FACTOR_ORDER.map((key) => {
+                      const bestPoints = bestPointsByFactor[key];
+                      return (
+                        <tr key={key}>
+                          <th scope="row">{c.radar.factorLabels[key]}</th>
+                          {comparison.map((item) => {
+                            const points = factorPoints(item, key);
+                            const best = points > 0 && points === bestPoints;
+                            return (
+                              <td key={item.applicationId} className={best ? "cp-compare-best" : undefined}>
+                                {points}/{FACTOR_MAX[key]}
+                                {best && <span className="cp-sr"> ({c.radar.bestLabel})</span>}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                    <tr>
+                      <th scope="row">{c.radar.compareStatus}</th>
+                      {comparison.map((item) => (
+                        <td key={item.applicationId}>{c.status[item.status]}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th scope="row">{c.radar.compareNext}</th>
+                      {comparison.map((item) => (
+                        <td key={item.applicationId}>{c.radar.actions[item.action]}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         )}
       </section>
 

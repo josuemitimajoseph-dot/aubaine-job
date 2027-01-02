@@ -50,6 +50,8 @@ const fr = {
   "shell.demoText": "Les dossiers « Exemple » sont fictifs et restent dans ce navigateur.",
   "shell.removeExamples": "Retirer les exemples",
   "shell.examplesRemoved": "Les exemples ont été retirés.",
+  "shell.offlineTitle": "Hors ligne.",
+  "shell.offlineText": "Les pages déjà consultées restent disponibles ; la recherche et la synchronisation reprendront dès le retour du réseau.",
 
   // Navigation
   "nav.overview": "Vue d’ensemble",
@@ -199,6 +201,8 @@ const en: Record<MessageKey, Message> = {
   "shell.demoText": "“Example” records are fictitious and stay in this browser.",
   "shell.removeExamples": "Remove examples",
   "shell.examplesRemoved": "Examples removed.",
+  "shell.offlineTitle": "Offline.",
+  "shell.offlineText": "Pages you already visited remain available; search and sync will resume when the connection returns.",
 
   "nav.overview": "Overview",
   "nav.copilot": "Career copilot",
