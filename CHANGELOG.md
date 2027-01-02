@@ -18,6 +18,7 @@ Toutes les évolutions notables de l’application web AUBAINE JOB (hors extensi
 ### Qualité et vérifications locales
 - `tsc -b` OK, `eslint .` 0 erreur, **415 tests** (44 fichiers), couverture **91,72 / 80,58 / 93,47 / 94,42**, build Vite OK, `check:chunks` OK (`dynamicDocx: true`, `dynamicJszip: true`, `staticDocx: false`, `staticJszip: false`), E2E **13/13**, axe-core **0 violation** sur **14 sections**.
 - Build : entrée `assets/index-C9lDa3UA.js`, chunk `assets/CareerCopilot-QWUkqlUA.js`, CSS `assets/CareerCopilot-B5pEzB9t.css` et `assets/index-Bc19n92j.css`.
+- **Déployé en production** sur `https://aubaine-job.josuemitimajoseph.workers.dev` (Worker `08ceb1fc-de07-4af2-b187-45b91c2f1552`) après CI GitHub Actions verte (run `53336995316`) ; `smoke:live` **27/27**. En-têtes vérifiés en production : `/sw.js` et `/offline.html` servis en 200 avec `cache-control: public, max-age=0, must-revalidate`, CSP `worker-src 'self' blob:` et `x-content-type-options: nosniff`. Vérification navigateur en production : Service Worker actif (scope `/`), 6 entrées précachées dans `aubaine-job-shell-v1-shell`, page contrôlée après rechargement, navigation hors-ligne vers une route inconnue servie depuis le cache avec 0 erreur de page.
 - Migration Supabase `20270101010000_access_validity.sql` toujours en attente d’exécution dans le SQL Editor ; l’application n’envoie pas encore `p_validity_days` (repli 4-args automatique dans `scripts/owner-access.mjs` et `public/admin-acces.js`).
 
 ## [1.7.0] — 2 janvier 2027
