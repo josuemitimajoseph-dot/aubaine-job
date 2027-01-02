@@ -2,11 +2,13 @@ import {
   IMPACT_SECTORS,
   createEmptyImpactProject,
   isImpactStatus,
+  isImpactSubmissionStage,
   type ImpactActivity,
   type ImpactBudgetLine,
   type ImpactDisbursement,
   type ImpactProject,
   type ImpactRisk,
+  type ImpactSubmissionTrack,
 } from "./impact";
 
 const STORAGE_PREFIX = "aubaine-job.impact.v1";
@@ -14,10 +16,11 @@ const STORAGE_PREFIX = "aubaine-job.impact.v1";
 export interface ImpactStoreState {
   projects: ImpactProject[];
   customSectors: string[];
+  submissions: ImpactSubmissionTrack[];
 }
 
 function emptyState(): ImpactStoreState {
-  return { projects: [], customSectors: [] };
+  return { projects: [], customSectors: [], submissions: [] };
 }
 
 function storageKey(ownerKey: string): string {
@@ -116,6 +119,31 @@ function normalizeProject(value: unknown): ImpactProject | null {
   return project;
 }
 
+function normalizeSubmission(value: unknown): ImpactSubmissionTrack | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const title = String(row.title ?? "").trim();
+  if (!title) return null;
+  const now = new Date().toISOString();
+  return {
+    id: String(row.id ?? `sub-${Date.now()}`),
+    title: title.slice(0, 220),
+    funder: String(row.funder ?? "").slice(0, 160),
+    sector: String(row.sector ?? "").slice(0, 160),
+    province: String(row.province ?? "").slice(0, 120),
+    deadline: String(row.deadline ?? "").slice(0, 20),
+    portalUrl: String(row.portalUrl ?? "").slice(0, 500),
+    stage: isImpactSubmissionStage(row.stage) ? row.stage : "À reformuler",
+    projectId: String(row.projectId ?? ""),
+    checklist: strings(row.checklist),
+    submittedAt: String(row.submittedAt ?? "").slice(0, 20),
+    reference: String(row.reference ?? "").slice(0, 160),
+    notes: String(row.notes ?? "").slice(0, 4000),
+    createdAt: String(row.createdAt ?? now),
+    updatedAt: String(row.updatedAt ?? now),
+  };
+}
+
 export function loadImpactStore(ownerKey: string): ImpactStoreState {
   try {
     const raw = localStorage.getItem(storageKey(ownerKey));
@@ -127,7 +155,10 @@ export function loadImpactStore(ownerKey: string): ImpactStoreState {
     const customSectors = strings(parsed.customSectors)
       .filter((sector) => !IMPACT_SECTORS.includes(sector))
       .slice(0, 50);
-    return { projects, customSectors };
+    const submissions = (Array.isArray(parsed.submissions) ? parsed.submissions : [])
+      .map(normalizeSubmission)
+      .filter((item): item is ImpactSubmissionTrack => Boolean(item));
+    return { projects, customSectors, submissions };
   } catch {
     return emptyState();
   }

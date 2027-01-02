@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Building2, CalendarDays, ClipboardList, Compass, GraduationCap, Plus, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Building2, CalendarDays, ClipboardList, Compass, GraduationCap, Plus, ShieldCheck, Sparkles } from "lucide-react";
 import type { AppSection, ApplicationRecord, MasterProfile } from "../types";
 import { ApplicationRow, EmptyState, PageHeading, StatBlock } from "../components/ui";
 import { useI18n } from "../lib/i18n";
@@ -68,6 +68,15 @@ export function OverviewPage({
       </section>
 
       <section className="talent-strip" aria-label={t("overview.talentAria")}>
+        <button className="talent-tile talent-tile-copilot" onClick={() => onNavigate("copilot")}>
+          <span className="talent-tile-icon"><Sparkles size={19} /></span>
+          <div>
+            <span className="talent-tile-kicker">{t("overview.tileCopilotKicker")}</span>
+            <h3>{t("overview.tileCopilotTitle")}</h3>
+            <p>{t("overview.tileCopilotText")}</p>
+          </div>
+          <ArrowRight size={17} />
+        </button>
         <button className="talent-tile talent-tile-compass" onClick={() => onNavigate("compass")}>
           <span className="talent-tile-icon"><Compass size={19} /></span>
           <div>

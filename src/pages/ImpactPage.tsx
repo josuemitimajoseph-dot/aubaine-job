@@ -3,19 +3,26 @@ import {
   ArrowLeft,
   CheckCircle2,
   Circle,
+  Compass,
+  ExternalLink,
   FileDown,
   FileSpreadsheet,
   FolderKanban,
   Landmark,
+  Lightbulb,
+  MapPin,
   Plus,
   Printer,
   Save,
   Search,
+  Send,
+  FileCheck2,
   Sparkles,
   Target,
   Trash2,
   Wallet,
   Workflow,
+  Zap,
 } from "lucide-react";
 import { EmptyState, Field, PageHeading, formatDate } from "../components/ui";
 import { useI18n } from "../lib/i18n";
@@ -29,8 +36,11 @@ import {
   IMPACT_LIFECYCLE,
   IMPACT_PROVINCES_RDC,
   IMPACT_SECTORS,
+  HUMAN_PRE_SUBMISSION_CHECKS,
   IMPACT_STATUS_LABELS,
   IMPACT_STATUS_ORDER,
+  IMPACT_SUBMISSION_STAGES,
+  type ImpactSubmissionTrack,
   createEmptyImpactProject,
   filterImpactFunders,
   formatImpactAmount,
@@ -48,14 +58,41 @@ import {
   type ImpactRisk,
 } from "../lib/impact";
 import { downloadBlob } from "../lib/report";
+import { detectAiWriting, rewriteAiWriting } from "../lib/ai-writing";
 import type { ImpactGenerateInput } from "../lib/impact-ai";
+import {
+  MARKET_SECTOR_OPTIONS,
+  getLocalMarketStudy,
+  ideaToGeneratorPrompt,
+  quickFundingSearch,
+  rankFundingPriorities,
+  rankProjectIdeas,
+  type LocalMarketInput,
+  type RankedProjectIdea,
+  IMPACT_PROJECT_IDEAS,
+} from "../lib/impact-market";
+import {
+  DONOR_DIRECTORY_CATEGORIES,
+  FUNDING_WATCH_CHECKLIST,
+  filterDonorDirectory,
+  getRdcPriorityPortals,
+} from "../lib/impact-donor-directory";
 
-type ImpactTab = "dashboard" | "projects" | "generator" | "funders" | "lifecycle";
+type ImpactTab =
+  | "dashboard"
+  | "market"
+  | "projects"
+  | "generator"
+  | "presubmission"
+  | "funders"
+  | "lifecycle";
 
 const TABS: { id: ImpactTab; label: string; icon: typeof Target }[] = [
   { id: "dashboard", label: "Tableau de bord", icon: Target },
+  { id: "market", label: "Étude de marché & idées", icon: Compass },
   { id: "projects", label: "Projets", icon: FolderKanban },
   { id: "generator", label: "Générateur IA", icon: Sparkles },
+  { id: "presubmission", label: "Avant soumission", icon: FileCheck2 },
   { id: "funders", label: "Bailleurs & veille", icon: Landmark },
   { id: "lifecycle", label: "Cycle de vie", icon: Workflow },
 ];
@@ -128,6 +165,20 @@ export function ImpactPage({ ownerKey }: { ownerKey: string }) {
   const [error, setError] = useState("");
   const [generator, setGenerator] = useState<ImpactGenerateInput>(EMPTY_GENERATOR);
   const [generating, setGenerating] = useState(false);
+  const [marketInput, setMarketInput] = useState<LocalMarketInput>({
+    province: "Kinshasa",
+    country: "République démocratique du Congo",
+    sector: "Tous les secteurs",
+    beneficiaries: "",
+  });
+  const [submissionForm, setSubmissionForm] = useState({
+    projectId: "",
+    title: "",
+    funder: "",
+    deadline: "",
+    portalUrl: "",
+    notes: "",
+  });
 
   if (ownerKey !== owner) {
     // Changement de compte dans le même onglet : recharge l'espace Impact du nouvel utilisateur.
@@ -177,6 +228,86 @@ export function ImpactPage({ ownerKey }: { ownerKey: string }) {
     setSelectedId(project.id);
     setTab("projects");
     setNotice("Projet vierge créé. Complétez les champs puis enregistrez.");
+  };
+
+  const prepareIdeaWithAi = (idea: RankedProjectIdea) => {
+    setGenerator((current) => ({
+      ...current,
+      idea: ideaToGeneratorPrompt(idea, marketInput),
+      title: idea.title,
+      sector: idea.sector,
+      country: marketInput.country,
+      province: marketInput.province,
+      beneficiaries: marketInput.beneficiaries || idea.beneficiaries,
+      targetFunder: idea.funders[0]?.name ?? "",
+    }));
+    setTab("generator");
+    setError("");
+    setNotice(`Idée « ${idea.title} » préparée dans le générateur. Relisez et complétez les champs avant de lancer Aubaine AI.`);
+  };
+
+  const createProjectFromIdea = (idea: RankedProjectIdea) => {
+    const project = createEmptyImpactProject({
+      title: idea.title,
+      sector: idea.sector,
+      country: marketInput.country,
+      province: marketInput.province,
+      beneficiaries: marketInput.beneficiaries || idea.beneficiaries,
+      summary: idea.concept,
+      results: [...idea.results],
+      targetFunder: idea.funders[0]?.name ?? "",
+      notes: `Idée issue de l'étude de marché local (${marketInput.province || "zone non précisée"}).\nPriorité bailleur : ${idea.priorityLabel}.\nActivités suggérées : ${idea.activities.join(" ; ")}.\nBailleurs à vérifier : ${idea.funders.map((funder) => funder.name).join(", ")}.\nAucune candidature n'a été envoyée.`,
+    });
+    upsertProject(project);
+    setSelectedId(project.id);
+    setTab("projects");
+    setNotice("Fiche projet créée à partir de l'étude de marché. Complétez le diagnostic terrain, le budget et le plan de financement avant toute soumission.");
+  };
+
+  const addSubmissionTrack = () => {
+    const linked = projects.find((project) => project.id === submissionForm.projectId);
+    const title = (submissionForm.title || linked?.title || "").trim();
+    if (title.length < 3) {
+      setError("Indiquez un projet ou choisissez une fiche projet à accompagner.");
+      return;
+    }
+    const funder = (submissionForm.funder || linked?.targetFunder || "").trim();
+    const funderPortal = IMPACT_FUNDERS.find((item) => item.name === funder);
+    const track: ImpactSubmissionTrack = {
+      id: crypto.randomUUID(),
+      title,
+      funder,
+      sector: linked?.sector ?? "",
+      province: linked?.province ?? "",
+      deadline: submissionForm.deadline || linked?.deadline || "",
+      portalUrl: submissionForm.portalUrl || funderPortal?.url || "",
+      stage: "À reformuler",
+      projectId: linked?.id ?? "",
+      checklist: [],
+      submittedAt: "",
+      reference: "",
+      notes: submissionForm.notes.trim(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    persist({ ...store, submissions: [track, ...store.submissions] });
+    setSubmissionForm({ projectId: "", title: "", funder: "", deadline: "", portalUrl: "", notes: "" });
+    setError("");
+    setNotice("Projet ajouté à l’accompagnement avant soumission. Reformulez-le, vérifiez l’éligibilité, puis déposez-le vous-même sur le portail du bailleur.");
+  };
+
+  const updateSubmissionTrack = (id: string, patch: Partial<ImpactSubmissionTrack>) => {
+    persist({
+      ...store,
+      submissions: store.submissions.map((item) =>
+        item.id === id ? { ...item, ...patch, updatedAt: new Date().toISOString() } : item,
+      ),
+    });
+  };
+
+  const removeSubmissionTrack = (id: string) => {
+    persist({ ...store, submissions: store.submissions.filter((item) => item.id !== id) });
+    setNotice("Suivi retiré.");
   };
 
   const runGenerator = async () => {
@@ -241,6 +372,9 @@ export function ImpactPage({ ownerKey }: { ownerKey: string }) {
         description={t("impact.description")}
         action={(
           <div className="page-heading-actions">
+            <button className="button button-outline" onClick={() => { setTab("market"); setError(""); }}>
+              <Zap size={15} /> Financement rapide
+            </button>
             <button className="button button-outline" onClick={addEmptyProject}>
               <Plus size={15} /> Projet vierge
             </button>
@@ -252,9 +386,10 @@ export function ImpactPage({ ownerKey }: { ownerKey: string }) {
       />
       <div className="alert alert-info" role="note">
         <span>
-          Accompagnement au financement : aucune candidature ni demande n’est envoyée automatiquement et aucun
-          financement n’est garanti. Vérifiez toujours les appels à projets sur les sites officiels des bailleurs.
-          Vos projets Impact sont enregistrés dans ce navigateur pour ce compte.
+          Accompagnement au financement : aucune candidature ni demande de financement n’est envoyée automatiquement
+          et aucun financement n’est garanti. La soumission d’une candidature de financement se fait uniquement par
+          vous, manuellement, sur le portail officiel du bailleur. Vérifiez toujours les appels à projets sur les
+          sites officiels des bailleurs. Vos projets Impact sont enregistrés dans ce navigateur pour ce compte.
         </span>
       </div>
       {error && <div className="inline-error" role="alert">{error}</div>}
@@ -280,6 +415,17 @@ export function ImpactPage({ ownerKey }: { ownerKey: string }) {
           onOpen={(id) => { setSelectedId(id); setTab("projects"); }}
           onGenerate={() => setTab("generator")}
           onCreate={addEmptyProject}
+          onMarket={() => { setTab("market"); setError(""); }}
+        />
+      )}
+
+      {tab === "market" && (
+        <MarketPanel
+          input={marketInput}
+          sectors={MARKET_SECTOR_OPTIONS}
+          onChange={setMarketInput}
+          onUseIdea={prepareIdeaWithAi}
+          onCreateProject={createProjectFromIdea}
         />
       )}
 
@@ -416,6 +562,20 @@ export function ImpactPage({ ownerKey }: { ownerKey: string }) {
         </section>
       )}
 
+      {tab === "presubmission" && (
+        <PresubmissionPanel
+          projects={projects}
+          tracks={store.submissions}
+          form={submissionForm}
+          onFormChange={setSubmissionForm}
+          onAdd={addSubmissionTrack}
+          onUpdate={updateSubmissionTrack}
+          onRemove={removeSubmissionTrack}
+          onSaveCleaned={upsertProject}
+          onOpenProject={(id) => { setSelectedId(id); setTab("projects"); }}
+        />
+      )}
+
       {tab === "funders" && (
         <FundersPanel
           sectors={sectors}
@@ -437,11 +597,13 @@ function ImpactDashboard({
   onOpen,
   onGenerate,
   onCreate,
+  onMarket,
 }: {
   projects: ImpactProject[];
   onOpen: (id: string) => void;
   onGenerate: () => void;
   onCreate: () => void;
+  onMarket: () => void;
 }) {
   const totalsByCurrency = new Map<string, number>();
   let disbursed = 0;
@@ -478,6 +640,17 @@ function ImpactDashboard({
           <div className="stat-detail">Portails officiels à consulter</div>
         </div>
       </div>
+
+      <section className="impact-market-cta">
+        <div>
+          <h2><Compass size={18} /> Étude de marché local & financement rapide</h2>
+          <p className="impact-hint">
+            Identifiez les besoins de votre province, les projets les plus recherchés par les bailleurs et les portails
+            officiels à consulter, puis transformez une idée en fiche projet complète.
+          </p>
+        </div>
+        <button className="button button-primary" onClick={onMarket}><Zap size={15} /> Lancer l’étude de marché</button>
+      </section>
 
       {projects.length === 0 ? (
         <EmptyState
@@ -699,6 +872,7 @@ function ProjectEditor({
         <button className="button button-outline" onClick={onBack}><ArrowLeft size={15} /> Retour aux projets</button>
         <div className="impact-actions">
           <button className="button button-primary" onClick={save}><Save size={15} /> Enregistrer</button>
+          <button className="button button-primary" disabled={exportBusy} onClick={() => void exportWord()}><FileDown size={15} /> Télécharger le dossier finalisé</button>
           <button className="button button-outline" disabled={exportBusy} onClick={() => void exportWord()}><FileDown size={15} /> Word</button>
           <button className="button button-outline" onClick={exportExcel}><FileSpreadsheet size={15} /> Excel (CSV)</button>
           <button className="button button-outline" onClick={exportPdf}><Printer size={15} /> PDF</button>
@@ -1034,6 +1208,531 @@ function LifecyclePanel() {
           Un projet peut revenir à une étape précédente (par exemple après un refus). Le suivi des décaissements et
           des conventions reste indicatif : conservez les pièces signées dans vos archives.
         </p>
+      </section>
+    </div>
+  );
+}
+
+function MarketPanel({
+  input,
+  sectors,
+  onChange,
+  onUseIdea,
+  onCreateProject,
+}: {
+  input: LocalMarketInput;
+  sectors: string[];
+  onChange: (next: LocalMarketInput) => void;
+  onUseIdea: (idea: RankedProjectIdea) => void;
+  onCreateProject: (idea: RankedProjectIdea) => void;
+}) {
+  const [selectedPriority, setSelectedPriority] = useState("");
+  const [directoryQuery, setDirectoryQuery] = useState("");
+  const [directoryCategory, setDirectoryCategory] = useState<string>("Toutes");
+  const [showDirectory, setShowDirectory] = useState(false);
+
+  const study = useMemo(
+    () => getLocalMarketStudy({ province: input.province, country: input.country }),
+    [input.province, input.country],
+  );
+  const priorities = useMemo(
+    () => rankFundingPriorities(study, input.sector),
+    [study, input.sector],
+  );
+  const ideas = useMemo(
+    () => rankProjectIdeas(input, 6),
+    [input],
+  );
+  const leads = useMemo(
+    () => quickFundingSearch({ ...input, priority: selectedPriority || undefined }),
+    [input, selectedPriority],
+  );
+  const rdcPriorityPortals = useMemo(() => getRdcPriorityPortals(), []);
+  const directory = useMemo(
+    () => filterDonorDirectory(directoryQuery, directoryCategory),
+    [directoryQuery, directoryCategory],
+  );
+
+  const update = <K extends keyof LocalMarketInput>(key: K, value: LocalMarketInput[K]) => {
+    onChange({ ...input, [key]: value });
+  };
+
+  return (
+    <div className="impact-market">
+      <section className="impact-panel">
+        <h2><MapPin size={18} /> Étude de marché local</h2>
+        <p className="impact-hint">
+          Décrivez votre zone d’intervention : l’application croise des repères qualitatifs locaux avec les priorités
+          de financement des bailleurs pour proposer les idées de projets les plus recherchées. Ces repères sont
+          indicatifs et doivent être vérifiés sur le terrain.
+        </p>
+        <div className="impact-form-grid">
+          <Field label="Pays">
+            <input
+              value={input.country}
+              onChange={(event) => update("country", event.target.value)}
+              placeholder="République démocratique du Congo"
+            />
+          </Field>
+          <Field label="Province / région">
+            <select value={input.province} onChange={(event) => update("province", event.target.value)}>
+              {["", ...IMPACT_PROVINCES_RDC].map((province) => (
+                <option value={province} key={province || "autre"}>{province || "Autre zone"}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Secteur prioritaire">
+            <select value={input.sector} onChange={(event) => update("sector", event.target.value)}>
+              {sectors.map((sector) => <option value={sector} key={sector}>{sector}</option>)}
+            </select>
+          </Field>
+          <Field label="Groupe bénéficiaire (facultatif)">
+            <input
+              value={input.beneficiaries}
+              onChange={(event) => update("beneficiaries", event.target.value)}
+              placeholder="Ex. : jeunes, femmes, personnes déplacées…"
+            />
+          </Field>
+        </div>
+        <div className="impact-market-diagnostic">
+          <h3>Contexte local — {study.province}</h3>
+          <p>{study.context}</p>
+          {study.isGeneric && (
+            <p className="impact-hint">Aucun profil provincial pré-rempli pour cette zone : les besoins génériques ci-dessous sont à confirmer par enquête locale.</p>
+          )}
+          <div className="impact-market-columns">
+            <div>
+              <h4>Besoins locaux à confirmer</h4>
+              <ul>{study.needs.map((need) => <li key={need}>{need}</li>)}</ul>
+            </div>
+            <div>
+              <h4>Acteurs à consulter</h4>
+              <ul>{study.stakeholders.map((actor) => <li key={actor}>{actor}</li>)}</ul>
+            </div>
+          </div>
+          <h4>Vérifications terrain avant de concevoir le projet</h4>
+          <ul>{study.verification.map((step) => <li key={step}>{step}</li>)}</ul>
+        </div>
+      </section>
+
+      <section className="impact-panel">
+        <h2><Lightbulb size={18} /> Idées de projets les plus recherchées par les bailleurs</h2>
+        <p className="impact-hint">
+          Classement indicatif ({IMPACT_PROJECT_IDEAS.length} idées) selon la demande des bailleurs, les besoins locaux
+          et le secteur choisi. Aucune statistique ni montant n’est inventé : les données manquantes restent à documenter.
+        </p>
+        <div className="impact-idea-list">
+          {ideas.map((idea) => (
+            <article className="impact-idea-card" key={idea.id}>
+              <div className="impact-card-top">
+                <span className="impact-category">{idea.priorityLabel}</span>
+                <span className="impact-scope">Demande {idea.demand.toLowerCase()}</span>
+              </div>
+              <h3>{idea.title}</h3>
+              <p>{idea.concept}</p>
+              <ul className="impact-idea-meta">
+                <li><strong>Secteur :</strong> {idea.sector}</li>
+                <li><strong>Bénéficiaires :</strong> {input.beneficiaries || idea.beneficiaries}</li>
+                <li><strong>Bailleurs à vérifier :</strong> {idea.funders.map((funder) => funder.name).join(", ")}</li>
+                {idea.reasons.length > 0 && <li><strong>Pourquoi :</strong> {idea.reasons.join(" · ")}</li>}
+              </ul>
+              <div className="impact-actions">
+                <button className="button button-primary" onClick={() => onUseIdea(idea)}>
+                  <Sparkles size={14} /> Préparer avec Aubaine AI
+                </button>
+                <button className="button button-outline" onClick={() => onCreateProject(idea)}>
+                  <Plus size={14} /> Créer une fiche projet
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="impact-panel">
+        <h2><Zap size={18} /> Financement rapide — portails officiels ciblés</h2>
+        <p className="impact-hint">
+          Classement instantané des portails officiels selon le contexte local et la priorité sélectionnée. Vérifiez
+          toujours les appels ouverts et les conditions d’éligibilité sur le site du bailleur : aucune candidature
+          n’est envoyée automatiquement.
+        </p>
+        <div className="toolbar">
+          <label className="select-filter">
+            <span className="sr-only">Filtrer par priorité bailleur</span>
+            <select value={selectedPriority} onChange={(event) => setSelectedPriority(event.target.value)}>
+              <option value="">Toutes les priorités locales</option>
+              {priorities.map((priority) => (
+                <option value={priority.label} key={priority.label}>
+                  {priority.label} — demande {priority.demand.toLowerCase()}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="result-count">{leads.length} portail{leads.length === 1 ? "" : "s"}</span>
+        </div>
+        <div className="impact-funder-grid">
+          {leads.map((lead) => (
+            <article className="impact-funder-card" key={lead.funder.name}>
+              <div className="impact-card-top">
+                <span className="impact-category">{lead.funder.category}</span>
+                <span className="impact-scope">{lead.funder.scope}</span>
+              </div>
+              <h3>{lead.funder.name}</h3>
+              <p>{lead.funder.note}</p>
+              {lead.reason && <p className="impact-hint">{lead.reason}</p>}
+              <a className="button button-outline" href={lead.funder.url} target="_blank" rel="noopener noreferrer">
+                Voir les appels officiels <ExternalLink size={14} />
+              </a>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="impact-panel">
+        <h2><Landmark size={18} /> Sources prioritaires pour la RDC</h2>
+        <p className="impact-hint">
+          Les 10 portails à surveiller en premier pour la RDC. Le Fonds humanitaire RDC s’adresse aux ONG nationales
+          et internationales intervenant auprès des populations touchées par les crises ; son accès direct nécessite une
+          procédure d’éligibilité.
+        </p>
+        <ol className="impact-rdc-priority-list">
+          {rdcPriorityPortals.map((portal) => (
+            <li key={portal.name}>
+              <a href={portal.url} target="_blank" rel="noopener noreferrer">
+                <strong>{portal.name}</strong> — {portal.domains} <ExternalLink size={13} />
+              </a>
+            </li>
+          ))}
+        </ol>
+        <button
+          type="button"
+          className="button button-outline"
+          aria-expanded={showDirectory}
+          onClick={() => setShowDirectory((current) => !current)}
+        >
+          {showDirectory ? "Masquer" : "Afficher"} le répertoire complet des bailleurs ({DONOR_DIRECTORY_CATEGORIES.length - 1} catégories)
+        </button>
+        {showDirectory && (
+          <div className="impact-directory">
+            <div className="toolbar">
+              <label className="search-field">
+                <Search size={17} />
+                <span className="sr-only">Rechercher un bailleur ou un domaine</span>
+                <input value={directoryQuery} onChange={(event) => setDirectoryQuery(event.target.value)} placeholder="Bailleur, secteur, programme…" />
+              </label>
+              <label className="select-filter">
+                <span className="sr-only">Catégorie du répertoire</span>
+                <select value={directoryCategory} onChange={(event) => setDirectoryCategory(event.target.value)}>
+                  {DONOR_DIRECTORY_CATEGORIES.map((item) => <option value={item} key={item}>{item}</option>)}
+                </select>
+              </label>
+              <span className="result-count">{directory.length} source{directory.length === 1 ? "" : "s"}</span>
+            </div>
+            <div className="impact-funder-grid">
+              {directory.map((portal) => (
+                <article className="impact-funder-card" key={portal.name}>
+                  <div className="impact-card-top">
+                    <span className="impact-category">{portal.category}</span>
+                    {portal.rdcPriority && <span className="impact-scope">RDC #{portal.rdcPriority}</span>}
+                  </div>
+                  <h3>{portal.name}</h3>
+                  <p>{portal.domains}</p>
+                  {portal.note && <p className="impact-hint">{portal.note}</p>}
+                  <a className="button button-outline" href={portal.url} target="_blank" rel="noopener noreferrer">
+                    Site officiel <ExternalLink size={14} />
+                  </a>
+                </article>
+              ))}
+            </div>
+          </div>
+        )}
+        <h3>Points à vérifier avant de recommander une opportunité</h3>
+        <ul className="impact-watch-checklist">
+          {FUNDING_WATCH_CHECKLIST.map((item) => <li key={item}>{item}</li>)}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+const CLEANABLE_PROSE_FIELDS = [
+  "title", "summary", "context", "problem", "idea", "generalObjective",
+  "fundingPlan", "sustainability", "safeguarding", "exitStrategy", "notes",
+] as const satisfies readonly (keyof ImpactProject)[];
+
+function PresubmissionPanel({
+  projects,
+  tracks,
+  form,
+  onFormChange,
+  onAdd,
+  onUpdate,
+  onRemove,
+  onSaveCleaned,
+  onOpenProject,
+}: {
+  projects: ImpactProject[];
+  tracks: ImpactSubmissionTrack[];
+  form: {
+    projectId: string;
+    title: string;
+    funder: string;
+    deadline: string;
+    portalUrl: string;
+    notes: string;
+  };
+  onFormChange: (next: typeof form) => void;
+  onAdd: () => void;
+  onUpdate: (id: string, patch: Partial<ImpactSubmissionTrack>) => void;
+  onRemove: (id: string) => void;
+  onSaveCleaned: (project: ImpactProject) => void;
+  onOpenProject: (id: string) => void;
+}) {
+  const [cleanId, setCleanId] = useState("");
+  const [auditMessage, setAuditMessage] = useState("");
+  const [downloadingId, setDownloadingId] = useState("");
+
+  const selected = projects.find((project) => project.id === cleanId);
+  const proseToAnalyze = selected
+    ? CLEANABLE_PROSE_FIELDS.map((key) => selected[key]).filter((value): value is string => Boolean(value?.trim())).join("\n\n")
+    : "";
+  const audit = useMemo(() => detectAiWriting(proseToAnalyze), [proseToAnalyze]);
+  const cleaned = useMemo(() => rewriteAiWriting(proseToAnalyze), [proseToAnalyze]);
+
+  const applyCleaned = () => {
+    if (!selected || !cleaned.changed) return;
+    const next: ImpactProject = { ...selected, updatedAt: new Date().toISOString() };
+    let first = cleaned.text;
+    for (const key of CLEANABLE_PROSE_FIELDS) {
+      const original = selected[key];
+      if (typeof original !== "string" || !original.trim()) continue;
+      const marker = original.trim();
+      const at = first.indexOf(marker);
+      if (at >= 0) {
+        (next as unknown as Record<string, unknown>)[key] = rewriteAiWriting(original).text;
+        first = first.slice(at + marker.length);
+      }
+    }
+    onSaveCleaned(next);
+    setAuditMessage("Version humanisée enregistrée dans le projet. Les faits n’ont pas été modifiés.");
+  };
+
+  const downloadTrackProject = async (track: ImpactSubmissionTrack) => {
+    const project = projects.find((item) => item.id === track.projectId);
+    if (!project) return;
+    setDownloadingId(track.id);
+    try {
+      const blob = await createImpactDocx(project);
+      downloadBlob(blob, `dossier-impact-${slug(project.title)}.docx`);
+    } finally {
+      setDownloadingId("");
+    }
+  };
+
+  const setFormField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    onFormChange({ ...form, [key]: value });
+  };
+
+  return (
+    <div className="impact-presubmission">
+      <section className="impact-panel">
+        <h2><Send size={18} /> Ajouter un projet à reformuler et à accompagner</h2>
+        <p className="impact-hint">
+          Choisissez une fiche projet ou saisissez un titre libre. Vous gardez la main sur chaque étape : reformulation,
+          vérification de l’éligibilité, téléchargement du dossier finalisé, puis dépôt manuel sur le portail officiel.
+          Aucune candidature n’est envoyée automatiquement.
+        </p>
+        <div className="impact-form-grid">
+          <Field label="Fiche projet existante (facultatif)">
+            <select
+              value={form.projectId}
+              onChange={(event) => {
+                const id = event.target.value;
+                const linked = projects.find((item) => item.id === id);
+                onFormChange({
+                  ...form,
+                  projectId: id,
+                  title: linked?.title ?? form.title,
+                  funder: linked?.targetFunder ?? form.funder,
+                  deadline: linked?.deadline ?? form.deadline,
+                });
+              }}
+            >
+              <option value="">Saisir un titre libre</option>
+              {projects.map((project) => (
+                <option value={project.id} key={project.id}>{project.title || "Projet sans titre"}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Titre du projet">
+            <input value={form.title} onChange={(event) => setFormField("title", event.target.value)} placeholder="Intitulé à reformuler" />
+          </Field>
+          <Field label="Bailleur visé">
+            <input
+              list="impact-funder-options"
+              value={form.funder}
+              onChange={(event) => setFormField("funder", event.target.value)}
+              placeholder="Ex. : UNICEF, PNUD, OCHA…"
+            />
+            <datalist id="impact-funder-options">
+              {IMPACT_FUNDERS.map((funder) => <option value={funder.name} key={funder.name} />)}
+            </datalist>
+          </Field>
+          <Field label="Date limite (facultatif)">
+            <input type="date" value={form.deadline} onChange={(event) => setFormField("deadline", event.target.value)} />
+          </Field>
+          <Field label="Lien officiel de dépôt (facultatif)">
+            <input type="url" value={form.portalUrl} onChange={(event) => setFormField("portalUrl", event.target.value)} placeholder="https://…" />
+          </Field>
+          <Field label="Ce qu’il faut reformuler (facultatif)">
+            <input value={form.notes} onChange={(event) => setFormField("notes", event.target.value)} placeholder="Ex. : clarifier le besoin local, chiffrer le budget" />
+          </Field>
+        </div>
+        <div className="impact-actions">
+          <button type="button" className="button button-primary" onClick={onAdd}>
+            <Plus size={15} /> Ajouter à l’accompagnement
+          </button>
+        </div>
+      </section>
+
+      <section className="impact-panel">
+        <h2><FileCheck2 size={18} /> Humaniser et nettoyer avant soumission</h2>
+        <p className="impact-hint">
+          Contrôle des tics d’écriture IA inspiré de Wikipédia (WP:AISIGNS) : vocabulaire générique, parallélismes
+          négatifs, règle de trois, tirets cadratins, formules de dérobade, placeholders. Le score est
+          <strong> indicatif et ne prouve rien</strong> ; les faits ne sont jamais inventés ni modifiés.
+        </p>
+        <div className="toolbar">
+          <label className="select-filter">
+            <span className="sr-only">Choisir un projet à analyser</span>
+            <select value={cleanId} onChange={(event) => { setCleanId(event.target.value); setAuditMessage(""); }}>
+              <option value="">Sélectionner un projet</option>
+              {projects.map((project) => (
+                <option value={project.id} key={project.id}>{project.title || "Projet sans titre"}</option>
+              ))}
+            </select>
+          </label>
+          <span className="result-count">
+            {selected ? `Score indicatif : ${audit.score} / 100 · ${audit.findings.length} repère${audit.findings.length > 1 ? "s" : ""}` : "Aucun projet sélectionné"}
+          </span>
+        </div>
+        {selected && (
+          <>
+            {audit.findings.length > 0 ? (
+              <ul className="impact-watch-checklist">
+                {audit.findings.slice(0, 12).map((finding, index) => (
+                  <li key={`${finding.rule}-${finding.index}-${index}`}>
+                    « {finding.match} » — {finding.message}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="impact-hint">Aucun tic détecté par le contrôle automatique. Relisez tout de même le fond et les sources.</p>
+            )}
+            <div className="impact-actions">
+              <button type="button" className="button button-outline" disabled={!cleaned.changed} onClick={applyCleaned}>
+                <CheckCircle2 size={14} /> Enregistrer la version humanisée
+              </button>
+              <button type="button" className="button button-outline" onClick={() => onOpenProject(selected.id)}>
+                Ouvrir le projet
+              </button>
+            </div>
+            {auditMessage && <p className="impact-notice" role="status"><CheckCircle2 size={15} /> {auditMessage}</p>}
+          </>
+        )}
+      </section>
+
+      <section className="impact-panel">
+        <h2><FolderKanban size={18} /> Vos accompagnements ({tracks.length})</h2>
+        <p className="impact-hint">
+          Une étape à la fois, à votre rythme. Le dépôt final se fait toujours par vous, sur le site officiel du bailleur.
+        </p>
+        {tracks.length === 0 ? (
+          <p className="impact-hint">Aucun projet en accompagnement pour l’instant. Ajoutez-en un ci-dessus.</p>
+        ) : (
+          <div className="impact-idea-list">
+            {tracks.map((track) => {
+              const linked = projects.find((item) => item.id === track.projectId);
+              const stageIndex = IMPACT_SUBMISSION_STAGES.indexOf(track.stage);
+              const nextStage = IMPACT_SUBMISSION_STAGES[stageIndex + 1];
+              const portal = IMPACT_FUNDERS.find((item) => item.name === track.funder);
+              const portalUrl = track.portalUrl || portal?.url || "";
+              return (
+                <article className="impact-idea-card" key={track.id}>
+                  <div className="impact-card-top">
+                    <span className="impact-category">{track.stage}</span>
+                    <span className="impact-scope">{track.funder || "Bailleur à choisir"}</span>
+                  </div>
+                  <h3>{track.title}</h3>
+                  {track.notes && <p>{track.notes}</p>}
+                  <p className="impact-hint">
+                    {track.deadline ? `Échéance : ${formatDate(track.deadline)} · ` : ""}
+                    {linked ? `Fiche projet : ${linked.title}` : "Fiche libre"}
+                  </p>
+                  <h4>Avant de déposer</h4>
+                  <ul className="impact-watch-checklist">
+                    {HUMAN_PRE_SUBMISSION_CHECKS.map((check) => (
+                      <li key={check}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={track.checklist.includes(check)}
+                            onChange={(event) => onUpdate(track.id, {
+                              checklist: event.target.checked
+                                ? [...track.checklist, check]
+                                : track.checklist.filter((item) => item !== check),
+                            })}
+                          />{" "}{check}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="impact-actions">
+                    {nextStage && (
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        onClick={() => onUpdate(track.id, {
+                          stage: nextStage,
+                          submittedAt: nextStage === "Soumis sur le portail" ? new Date().toISOString().slice(0, 10) : track.submittedAt,
+                        })}
+                      >
+                        <Send size={14} /> Passer à « {nextStage} »
+                      </button>
+                    )}
+                    {linked && (
+                      <button
+                        type="button"
+                        className="button button-outline"
+                        disabled={downloadingId === track.id}
+                        onClick={() => void downloadTrackProject(track)}
+                      >
+                        <FileDown size={14} /> Télécharger le dossier finalisé
+                      </button>
+                    )}
+                    {portalUrl && (
+                      <a className="button button-outline" href={portalUrl} target="_blank" rel="noopener noreferrer">
+                        Portail officiel <ExternalLink size={14} />
+                      </a>
+                    )}
+                    <button type="button" className="button button-outline delete-action" onClick={() => onRemove(track.id)}>
+                      <Trash2 size={14} /> Retirer
+                    </button>
+                  </div>
+                  {track.stage === "Soumis sur le portail" && (
+                    <Field label="Référence de dépôt (facultatif)">
+                      <input
+                        value={track.reference}
+                        onChange={(event) => onUpdate(track.id, { reference: event.target.value })}
+                        placeholder="Numéro de dossier ou lien de confirmation"
+                      />
+                    </Field>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

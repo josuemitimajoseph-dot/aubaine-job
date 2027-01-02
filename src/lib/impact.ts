@@ -4,6 +4,8 @@
  * l'utilisateur ou d'une génération IA explicitement relue avant utilisation.
  */
 
+import { DONOR_DIRECTORY, DONOR_DIRECTORY_CATEGORIES } from "./impact-donor-directory";
+
 export type ImpactProjectStatus =
   | "idea"
   | "design"
@@ -54,6 +56,51 @@ export interface ImpactDisbursement {
   date: string;
   amount: number;
   note: string;
+}
+
+/** Étapes simples, en langage humain, avant la soumission manuelle sur le portail du bailleur. */
+export const IMPACT_SUBMISSION_STAGES = [
+  "À reformuler",
+  "Texte reformulé",
+  "Éligibilité vérifiée",
+  "Dossier prêt",
+  "Soumis sur le portail",
+] as const;
+
+/** Points de contrôle reformulés en questions claires, avant de déposer un dossier. */
+export const HUMAN_PRE_SUBMISSION_CHECKS: string[] = [
+  "Le besoin local est-il expliqué simplement et vérifié sur le terrain ?",
+  "Les bénéficiaires et la zone d’action sont-ils précisés ?",
+  "Le budget est-il chiffré et cohérent avec les activités ?",
+  "Les conditions d’éligibilité du bailleur ont-elles été lues sur son site officiel ?",
+  "Les pièces demandées sont-elles réunies et à jour ?",
+  "Le lien officiel de dépôt et la date limite sont-ils notés ?",
+];
+
+export type ImpactSubmissionStage = (typeof IMPACT_SUBMISSION_STAGES)[number];
+
+export interface ImpactSubmissionTrack {
+  id: string;
+  title: string;
+  funder: string;
+  sector: string;
+  province: string;
+  deadline: string;
+  portalUrl: string;
+  stage: ImpactSubmissionStage;
+  /** Lien facultatif vers une fiche projet Impact existante. */
+  projectId: string;
+  /** Points de contrôle validés (libellés issus de la checklist de veille). */
+  checklist: string[];
+  submittedAt: string;
+  reference: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function isImpactSubmissionStage(value: unknown): value is ImpactSubmissionStage {
+  return typeof value === "string" && (IMPACT_SUBMISSION_STAGES as readonly string[]).includes(value);
 }
 
 export interface ImpactProject {
@@ -149,14 +196,15 @@ export interface ImpactFunder {
   note: string;
 }
 
-export const IMPACT_FUNDER_CATEGORIES = [
+export const IMPACT_FUNDER_CATEGORIES: string[] = [
   "Toutes",
   "Nations unies",
   "Institutions financières",
   "Fonds & fondations",
   "Coopération",
   "RDC",
-] as const;
+  ...DONOR_DIRECTORY_CATEGORIES.filter((item) => item !== "Toutes"),
+];
 
 export const IMPACT_FUNDERS: ImpactFunder[] = [
   { name: "UNICEF", category: "Nations unies", scope: "International", url: "https://www.unicef.org/fr/partenariats", note: "Partenariats, appels d'offres et coopération avec les organisations partenaires." },
@@ -185,6 +233,13 @@ export const IMPACT_FUNDERS: ImpactFunder[] = [
   { name: "Ministère du Plan (RDC)", category: "RDC", scope: "République démocratique du Congo", url: "https://www.plan.gouv.cd", note: "Programmation et politiques de développement nationales." },
   { name: "Fonds de Promotion de l'Industrie (FPI)", category: "RDC", scope: "République démocratique du Congo", url: "https://fpi.cd", note: "Financement des projets industriels et des PME en RDC." },
   { name: "ANAPI (RDC)", category: "RDC", scope: "République démocratique du Congo", url: "https://anapi.cd", note: "Agence nationale pour la promotion des investissements." },
+  ...DONOR_DIRECTORY.map((portal) => ({
+    name: portal.name,
+    category: portal.category,
+    scope: "International",
+    url: portal.url,
+    note: `${portal.domains}.${portal.note ? ` ${portal.note}` : ""}`,
+  })),
 ];
 
 /** Les 15 étapes du cycle de financement accompagnées par AUBAINE IMPACT. */

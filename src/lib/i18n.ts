@@ -53,6 +53,7 @@ const fr = {
 
   // Navigation
   "nav.overview": "Vue d’ensemble",
+  "nav.copilot": "Copilote carrière",
   "nav.cvs": "Mes CVs",
   "nav.applications": "Mes candidatures",
   "nav.profile": "Profil maître",
@@ -65,11 +66,8 @@ const fr = {
   "nav.compass": "Boussole carrière",
   "nav.talent": "Aubaine Talent",
   "nav.impact": "Impact & financements",
-  "nav.soignants": "Offres soignants",
   "impact.title": "AUBAINE IMPACT & Financement",
-  "impact.description": "Concevez, structurez et suivez vos projets de financement : génération assistée par Aubaine AI, cadre logique, budget, bailleurs et décaissements. Rien n’est envoyé automatiquement.",
-  "soignants.title": "Offres soignants",
-  "soignants.description": "Consultez les offres d’emploi du secteur de la santé sur soignants.org et enregistrez celles qui correspondent à votre profil dans votre suivi.",
+  "impact.description": "Concevez, structurez et suivez vos projets de financement : génération assistée par Aubaine AI, cadre logique, budget, bailleurs et décaissements. Rien n'est envoyé automatiquement.",
 
   // Vue d'ensemble
   "overview.greeting": ({ name }) => `Bonjour${name}.`,
@@ -95,6 +93,9 @@ const fr = {
   "overview.statInterviews": "Entretiens",
   "overview.statInterviewsDetail": "À préparer ou à venir",
   "overview.talentAria": "Nouveautés et espaces AUBAINE",
+  "overview.tileCopilotKicker": "Nouveau · plus que meilleur job",
+  "overview.tileCopilotTitle": "Copilote carrière",
+  "overview.tileCopilotText": "Briefing priorisé, radar d’opportunités et simulateur d’entretien STAR, 100 % local.",
   "overview.tileCompassKicker": "Nouveau · innovation",
   "overview.tileCompassTitle": "Boussole de carrière",
   "overview.tileCompassText": "Score de préparation, compétences à renforcer, salaire et plan 90 jours.",
@@ -200,6 +201,7 @@ const en: Record<MessageKey, Message> = {
   "shell.examplesRemoved": "Examples removed.",
 
   "nav.overview": "Overview",
+  "nav.copilot": "Career copilot",
   "nav.cvs": "My CVs",
   "nav.applications": "My applications",
   "nav.profile": "Master profile",
@@ -212,11 +214,8 @@ const en: Record<MessageKey, Message> = {
   "nav.compass": "Career compass",
   "nav.talent": "Aubaine Talent",
   "nav.impact": "Impact & funding",
-  "nav.soignants": "Healthcare jobs",
   "impact.title": "AUBAINE IMPACT & Funding",
   "impact.description": "Design, structure and track your funding projects: AI-assisted drafting, logical framework, budget, funders and disbursements. Nothing is sent automatically.",
-  "soignants.title": "Healthcare job offers",
-  "soignants.description": "Browse healthcare job offers on soignants.org and save the ones matching your profile to your tracker.",
 
   "overview.greeting": ({ name }) => `Hello${name}.`,
   "overview.description": "Keep track of your applications and choose the next useful step.",
@@ -241,6 +240,9 @@ const en: Record<MessageKey, Message> = {
   "overview.statInterviews": "Interviews",
   "overview.statInterviewsDetail": "To prepare or upcoming",
   "overview.talentAria": "What’s new in AUBAINE spaces",
+  "overview.tileCopilotKicker": "New · more than a job board",
+  "overview.tileCopilotTitle": "Career copilot",
+  "overview.tileCopilotText": "Prioritised briefing, opportunity radar and STAR interview simulator, fully local.",
   "overview.tileCompassKicker": "New · innovation",
   "overview.tileCompassTitle": "Career compass",
   "overview.tileCompassText": "Readiness score, skills to strengthen, salary benchmark and a 90-day plan.",

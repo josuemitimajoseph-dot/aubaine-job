@@ -242,6 +242,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .formation-card h3 { margin: 0; font-size: 14px; line-height: 1.35; }
 .formation-org { margin: 0; color: #526778; font-size: 11px; }
 .formation-domains { margin: 0 0 4px; color: #263b4a; font-size: 12px; line-height: 1.5; flex: 1; }
+.soignants-primary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin: 14px 0; padding: 18px 20px; border: 1px solid #d7e6e3; border-radius: 9px; background: #f2faf8; }
+.soignants-primary h2 { margin: 4px 0 4px; color: #263b4d; font-size: 16px; }
+.soignants-primary p { margin: 0; color: #526778; font-size: 12px; }
 .application-table-wrap { overflow: hidden; border: 1px solid #e0e7eb; border-radius: 7px; background: #fff; }
 .application-table { width: 100%; border-collapse: collapse; text-align: left; }
 .application-table th { height: 42px; padding: 0 14px; color: #5d6e7a; background: #f8fafb; font-size: 9px; font-weight: 700; letter-spacing: .025em; }
@@ -974,6 +977,27 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .impact-sector-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; margin: 8px 0 0; padding: 0; list-style: none; }
 .impact-sector-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #edf1f3; color: #405769; font-size: 11px; line-height: 1.4; }
 .impact-sector-list em { color: #1f6a4f; font-style: normal; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.impact-market-cta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin: 0 0 16px; padding: 16px 18px; border: 1px solid #d3e3dc; border-radius: 10px; background: #f2faf6; }
+.impact-market-cta h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: #1d3346; font-size: 14px; }
+.impact-market-cta .impact-hint { margin: 0; max-width: 660px; }
+.impact-market, .impact-presubmission { display: grid; gap: 16px; }
+.impact-presubmission h4 { margin: 10px 0 4px; color: #315066; font-size: 12px; }
+.impact-market-diagnostic { margin-top: 14px; padding: 14px 16px; border: 1px solid #e1e8ec; border-radius: 8px; background: #f8fafb; }
+.impact-market-diagnostic h3 { margin: 0 0 6px; color: #1e3446; font-size: 13px; }
+.impact-market-diagnostic h4 { margin: 12px 0 4px; color: #315066; font-size: 12px; }
+.impact-market-diagnostic p { margin: 0 0 8px; color: #41596b; font-size: 12px; line-height: 1.55; }
+.impact-market-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.impact-market-diagnostic ul, .impact-rdc-priority-list, .impact-watch-checklist { margin: 0; padding-left: 19px; color: #405769; font-size: 11px; line-height: 1.6; }
+.impact-idea-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.impact-idea-card { display: flex; flex-direction: column; gap: 7px; padding: 16px; border: 1px solid #e0e8ec; border-radius: 10px; background: #fff; }
+.impact-idea-card h3 { margin: 0; color: #1c3143; font-size: 14px; line-height: 1.35; }
+.impact-idea-card p { margin: 0; color: #4a6072; font-size: 12px; line-height: 1.55; }
+.impact-idea-meta { display: grid; gap: 3px; margin: 2px 0 4px; padding-left: 16px; color: #526879; font-size: 11px; line-height: 1.45; }
+.impact-rdc-priority-list li { padding: 3px 0; }
+.impact-rdc-priority-list a { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; color: #1f5c82; text-decoration: none; }
+.impact-rdc-priority-list a:hover { text-decoration: underline; }
+.impact-directory { margin-top: 14px; }
+.impact-watch-checklist { margin-top: 10px; }
 .impact-lifecycle, .impact-status-flow { display: grid; gap: 6px; margin: 0 0 10px; padding-left: 22px; color: #3f5668; font-size: 12px; line-height: 1.5; }
 .impact-lifecycle li::marker { color: #a05a3a; font-weight: 700; }
 .impact-status-flow { padding-left: 20px; }
@@ -982,5 +1006,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .impact-readiness-box { grid-template-columns: 1fr; }
   .impact-panel { padding: 14px; }
   .impact-editor-head .impact-actions { width: 100%; }
+  .impact-market-diagnostic { padding: 12px; }
+  .impact-market-cta .button { width: 100%; }
 }
 .impact-dashboard .empty-state p, .impact-panel .empty-state p { color: #4a5f70; }

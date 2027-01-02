@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 /** Sections de l’espace et titre principal attendu. */
 const sections = [
   { nav: "Vue d’ensemble", heading: "Bonjour." },
+  { nav: "Copilote carrière", heading: "Copilote carrière" },
   { nav: "Mes CVs", heading: "Mes CVs" },
   { nav: "Mes candidatures", heading: "Candidatures" },
   { nav: "Profil maître", heading: "Profil Maître" },
@@ -45,6 +46,7 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
   );
   expect(loadedBefore.some((name) => /CareerCompass/.test(name))).toBe(false);
   expect(loadedBefore.some((name) => /TalentHub/.test(name))).toBe(false);
+  expect(loadedBefore.some((name) => /CareerCopilot/.test(name))).toBe(false);
 
   for (const section of sections) {
     await openSection(page, section.nav, section.heading);
@@ -63,7 +65,7 @@ test("parcours complet des sections, pages différées et mode local", async ({ 
   expect(loadedAfter.some((name) => /TalentHub/.test(name))).toBe(true);
 
   await page.locator("nav.main-nav button", { hasText: "Paramètres" }).click();
-  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.6.0");
+  await expect(page.locator("main")).toContainText("AUBAINE JOB v1.7.0");
   await expect(page.locator(".connection-card")).toContainText("Enregistré sur cet appareil");
   expect(errors).toEqual([]);
 });
@@ -314,7 +316,7 @@ test("AUBAINE IMPACT : lien direct /impact, projet, budget et persistance", asyn
   const errors = collectErrors(page);
   await page.goto("/impact");
   await expect(page.locator("main h1").first()).toContainText("AUBAINE IMPACT & Financement");
-  await expect(page.locator("main")).toContainText("aucune candidature ni demande n’est envoyée");
+  await expect(page.locator("main")).toContainText("aucune candidature ni demande de financement n’est envoyée");
   await page.getByRole("button", { name: "Projet vierge", exact: true }).click();
   await expect(page.locator("main h1").first()).toContainText("AUBAINE IMPACT & Financement");
   await page.getByLabel("Titre du projet").fill("Eau saine au Nord-Kivu");
@@ -332,6 +334,39 @@ test("AUBAINE IMPACT : lien direct /impact, projet, budget et persistance", asyn
   await page.getByRole("tab", { name: "Projets" }).click();
   await expect(page.locator(".impact-card h3")).toContainText("Eau saine au Nord-Kivu");
   await expect(page).toHaveURL(/\/impact$/);
+  expect(errors).toEqual([]);
+});
+
+test("Copilote carrière : lien direct /copilote, briefing, radar et simulateur STAR", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/copilote");
+  await expect(page.locator("main h1").first()).toContainText("Copilote carrière");
+  await expect(page).toHaveURL(/\/copilote$/);
+  await expect(page.getByRole("tab")).toHaveCount(3);
+
+  await page.getByRole("tab", { name: "Radar d’opportunités" }).click();
+  const radar = page.locator("#cp-panel-radar");
+  await expect(radar).toBeVisible();
+  await expect(radar).toContainText("indice d’opportunité");
+
+  await page.getByRole("tab", { name: "Simulateur d’entretien" }).click();
+  const simulator = page.locator("#cp-panel-simulator");
+  await expect(simulator).toBeVisible();
+  await expect(simulator.getByLabel("Offre à préparer")).toBeVisible();
+  const firstAnswer = simulator.locator("textarea.cp-answer").first();
+  await simulator.getByRole("button", { name: "Analyser ma réponse" }).first().click();
+  await expect(simulator.locator(".cp-error").first()).toBeVisible();
+  await firstAnswer.fill(
+    "Lorsque j’étais chargée de suivi dans une ONG à Goma, ma mission était de consolider les rapports de 12 structures de santé. J’ai conçu un tableau de bord DHIS2, formé 8 agents et automatisé 5 rapports. Résultat : le délai est passé de 5 jours à 1 jour, avec 95 % de complétude.",
+  );
+  await simulator.getByRole("button", { name: "Analyser ma réponse" }).first().click();
+  await expect(simulator.locator(".cp-eval").first()).toBeVisible();
+  await expect(simulator.locator(".cp-eval-score strong").first()).toHaveText(/\d+/);
+
+  await page.reload();
+  await expect(page.locator("main h1").first()).toContainText("Copilote carrière");
+  await page.getByRole("tab", { name: "Simulateur d’entretien" }).click();
+  await expect(page.locator("#cp-panel-simulator .cp-eval").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

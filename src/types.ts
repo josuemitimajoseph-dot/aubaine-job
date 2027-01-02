@@ -1,5 +1,6 @@
 export type AppSection =
   | "overview"
+  | "copilot"
   | "applications"
   | "cvs"
   | "profile"
@@ -11,8 +12,7 @@ export type AppSection =
   | "compass"
   | "formation"
   | "talent"
-  | "impact"
-  | "soignants";
+  | "impact";
 
 export type ApplicationStatus =
   | "discovered"

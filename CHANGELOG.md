@@ -2,6 +2,20 @@
 
 Toutes les évolutions notables de l’application web AUBAINE JOB (hors extension, versionnée séparément dans `extension/manifest.json`).
 
+## [1.7.0] — 2 janvier 2027
+
+### Copilote carrière : « plus qu’un jobboard »
+- Nouvelle section **Copilote carrière** (`copilot`) placée juste après la Vue d’ensemble, badge **NEW**, lien direct `/copilote` (ou `#copilote`) synchronisé sans rechargement, page `src/pages/CareerCopilot.tsx` chargée en lazy avec feuille dédiée `src/pages/career-copilot.css` (préfixe `cp-`) et tuile sur la Vue d’ensemble (bandeau à 4 tuiles en desktop, 2 en tablette, 1 en mobile).
+- **Briefing du jour** : actions triées par priorité (date limite proche, entretien à préparer, relance due, candidature envoyée sans relance planifiée, dossier prêt à finaliser, opportunité prioritaire, CV manquant, profil maître incomplet, offres expirées à archiver, première offre). Chaque bouton ouvre la section concernée ; aucun message n’est envoyé automatiquement.
+- **Radar d’opportunités** : indice indicatif 0–100 par dossier, additif et explicable (adéquation 30, délai 20, complétude du dossier 25, canal de contact 15, étape du suivi 10), plafonné à 100, avec bande de priorité et prochaine étape. Les offres expirées ou disqualifiées sont archivées. Message explicite : ce n’est ni une probabilité de réponse ni une garantie de recrutement.
+- **Simulateur d’entretien STAR** : questions adaptées au poste et à l’annonce (motivation, technique, comportemental, mise en situation, questions à poser), réutilisation des questions déjà préparées dans l’adaptation de CV, analyse locale de la réponse en 4 dimensions (structure STAR, preuves, lien avec l’offre, clarté) avec mots-clés réutilisés/absents, chiffres détectés, question de relance et contrôle anti-tics d’écriture IA. Tentatives enregistrées sur l’appareil par compte (`aubaine-job.copilot.v1:<clé>`), limite 80, stockage corrompu ignoré sans erreur.
+- Moteur pur et testable `src/lib/career-copilot.ts` (+ `src/lib/career-copilot.test.ts`, 15 tests) : aucune donnée envoyée à un service externe, aucun fait, diplôme, expérience ni résultat inventé par le Copilote.
+- i18n FR/EN complète (`nav.copilot`, `overview.tileCopilot*`, textes de la page) ; nouvelle page accessible (onglets `tablist`/`tab`/`tabpanel`, titres hiérarchisés, contrastes AA).
+
+### Qualité et vérifications locales
+- `eslint .` 0 erreur, `tsc -b` OK, **393 tests** (42 fichiers), couverture **90,99 / 80,23 / 93,13 / 93,87**, build Vite OK, `check:chunks` OK (`dynamicDocx: true`, `dynamicJszip: true`, `staticDocx: false`, `staticJszip: false`), E2E **11/11** (nouveau test `/copilote`, onglets, radar, simulateur et persistance), axe-core **0 violation** sur **14 sections**.
+- Build local : entrée `assets/index-DZQNyzZq.js`, chunk `assets/CareerCopilot-CNNgIe_n.js`, CSS `assets/CareerCopilot-CHNK8cZW.css` et `assets/index-DCk0uaYV.css`. **Aucun déploiement de production effectué** (Worker et site en ligne inchangés) ; migration Supabase `20270101010000_access_validity.sql` toujours en attente d’exécution.
+
 ## [1.6.0] — 1er janvier 2027
 
 ### Espace AUBAINE IMPACT & Financement (réellement intégré à AUBAINE JOB)

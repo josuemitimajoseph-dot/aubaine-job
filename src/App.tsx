@@ -17,7 +17,6 @@ import {
   Search,
   Settings2,
   ShieldCheck,
-  Stethoscope,
   Sparkles,
   UserRound,
   Users,
@@ -83,12 +82,12 @@ const TalentHubPage = lazy(() =>
 const ImpactPage = lazy(() =>
   import("./pages/ImpactPage").then((module) => ({ default: module.ImpactPage })),
 );
-const SoignantsPage = lazy(() =>
-  import("./pages/SoignantsPage").then((module) => ({ default: module.SoignantsPage })),
+const CareerCopilotPage = lazy(() =>
+  import("./pages/CareerCopilot").then((module) => ({ default: module.CareerCopilotPage })),
 );
-
 const navigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDashboard }[] = [
   { id: "overview", labelKey: "nav.overview", icon: LayoutDashboard },
+  { id: "copilot", labelKey: "nav.copilot", icon: Sparkles },
   { id: "cvs", labelKey: "nav.cvs", icon: Files },
   { id: "applications", labelKey: "nav.applications", icon: ClipboardList },
   { id: "profile", labelKey: "nav.profile", icon: UserRound },
@@ -97,7 +96,6 @@ const navigation: { id: AppSection; labelKey: MessageKey; icon: typeof LayoutDas
   { id: "preparation", labelKey: "nav.preparation", icon: FileText },
   { id: "impact", labelKey: "nav.impact", icon: HeartHandshake },
   { id: "reports", labelKey: "nav.reports", icon: CalendarDays },
-  { id: "soignants", labelKey: "nav.soignants", icon: Stethoscope },
   { id: "settings", labelKey: "nav.settings", icon: Settings2 },
 ];
 
@@ -110,13 +108,13 @@ const formationNavigation: { id: AppSection; labelKey: MessageKey; icon: typeof 
   { id: "formation", labelKey: "nav.formation", icon: GraduationCap },
 ];
 
-/** Liens directs /impact et /soignants (ou #impact / #soignants) après connexion. */
+/** Liens directs (/impact, /copilote ou #impact, #copilote) après connexion. */
 function initialSectionFromLocation(): AppSection {
   if (typeof window === "undefined") return "overview";
   const path = window.location.pathname.replace(/\/+$/, "").toLowerCase();
   const hash = window.location.hash.replace(/^#\/?/, "").toLowerCase();
   if (path === "/impact" || hash === "impact") return "impact";
-  if (path === "/soignants" || hash === "soignants") return "soignants";
+  if (path === "/copilote" || path === "/copilot" || hash === "copilote" || hash === "copilot") return "copilot";
   return "overview";
 }
 
@@ -264,18 +262,17 @@ function App() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [section]);
 
-  // URL propre pour les espaces Impact (/impact) et Soignants (/soignants).
   useEffect(() => {
     if (typeof window === "undefined") return;
     const path = window.location.pathname.replace(/\/+$/, "") || "/";
     const directSections: Partial<Record<AppSection, string>> = {
       impact: "/impact",
-      soignants: "/soignants",
+      copilot: "/copilote",
     };
     const target = directSections[section];
     if (target && path !== target) {
       window.history.replaceState(null, "", `${target}${window.location.search}`);
-    } else if (!target && (path === "/impact" || path === "/soignants")) {
+    } else if (!target && Object.values(directSections).includes(path)) {
       window.history.replaceState(null, "", `/${window.location.search}`);
     }
   }, [section]);
@@ -617,6 +614,16 @@ function App() {
         onDeleteAdaptation={handleDeleteCvAdaptation}
       />
     ),
+    copilot: (
+      <CareerCopilotPage
+        applications={workspace.applications}
+        profile={workspace.profile}
+        cvDocuments={workspace.cvDocuments}
+        cvAdaptations={workspace.cvAdaptations}
+        ownerKey={user?.id ?? "local"}
+        onNavigate={setSection}
+      />
+    ),
     reports: <ReportsPage applications={workspace.applications} />,
     formation: <FormationPage />,
     compass: (
@@ -677,6 +684,7 @@ function App() {
               {id === "applications" && (
                 <span className="nav-count">{workspace.applications.length}</span>
               )}
+              {id === "impact" && <span className="nav-new">{t("shell.impactBadge")}</span>}
             </button>
           ))}
         </nav>
@@ -713,24 +721,6 @@ function App() {
               <Icon size={18} />
               <span>{t(labelKey)}</span>
               <span className="nav-new">{t("shell.freeBadge")}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="workspace-label" style={{ marginTop: 24 }}>{t("shell.impactSpace")}</div>
-        <nav className="main-nav" aria-label={t("shell.impactNavAria")}>
-          {impactNavigation.map(({ id, labelKey, icon: Icon }) => (
-            <button
-              className={`nav-link ${section === id ? "nav-link-active" : ""}`}
-              key={id}
-              onClick={() => {
-                setSection(id);
-                setIsMobileNavOpen(false);
-              }}
-              aria-current={section === id ? "page" : undefined}
-            >
-              <Icon size={18} />
-              <span>{t(labelKey)}</span>
-              <span className="nav-new">{t("shell.impactBadge")}</span>
             </button>
           ))}
         </nav>
