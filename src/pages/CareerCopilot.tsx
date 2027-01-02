@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowRight,
   BadgeCheck,
@@ -667,6 +667,7 @@ export function CareerCopilotPage({
   const [now] = useState(() => Date.now());
   const today = useMemo(() => new Date(now).toLocaleDateString("sv-SE"), [now]);
   const [tab, setTab] = useState<CopilotTab>("briefing");
+  const tabRefs = useRef<Partial<Record<CopilotTab, HTMLButtonElement | null>>>({});
   const [store, setStore] = useState<CopilotStore>(() => loadCopilotStore(ownerKey));
   const [selectedId, setSelectedId] = useState(() => {
     const favorite = applications.find((item) => item.status === "interview")
@@ -704,6 +705,20 @@ export function CareerCopilotPage({
 
   const activeCount = applications.filter((item) => !["closed", "rejected"].includes(item.status)).length;
   const topIndex = radar[0]?.index ?? 0;
+
+  // Navigation clavier des onglets conforme au motif ARIA « tabs » (flèches, Début, Fin).
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = TABS.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = TABS[nextIndex].id;
+    setTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  };
 
   const goToBriefingTarget = (item: BriefingItem) => {
     if (item.target === "simulator") {
@@ -792,9 +807,12 @@ export function CareerCopilotPage({
       </section>
 
       <div className="cp-tabs" role="tablist" aria-label={c.tabsAria}>
-        {TABS.map(({ id, icon: Icon }) => (
+        {TABS.map(({ id, icon: Icon }, index) => (
           <button
             key={id}
+            ref={(node) => {
+              tabRefs.current[id] = node;
+            }}
             type="button"
             role="tab"
             id={`cp-tab-${id}`}
@@ -803,6 +821,7 @@ export function CareerCopilotPage({
             tabIndex={tab === id ? 0 : -1}
             className={`cp-tab ${tab === id ? "cp-tab-active" : ""}`}
             onClick={() => setTab(id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
             <Icon size={16} aria-hidden="true" />
             {c.tabs[id]}

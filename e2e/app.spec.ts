@@ -342,14 +342,28 @@ test("Copilote carrière : lien direct /copilote, briefing, radar et simulateur 
   await page.goto("/copilote");
   await expect(page.locator("main h1").first()).toContainText("Copilote carrière");
   await expect(page).toHaveURL(/\/copilote$/);
-  await expect(page.getByRole("tab")).toHaveCount(3);
+  const tabs = page.getByRole("tab");
+  await expect(tabs).toHaveCount(3);
 
-  await page.getByRole("tab", { name: "Radar d’opportunités" }).click();
+  // Navigation clavier ARIA : flèches, Fin, débordement circulaire.
+  await tabs.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(1)).toBeFocused();
   const radar = page.locator("#cp-panel-radar");
   await expect(radar).toBeVisible();
   await expect(radar).toContainText("indice d’opportunité");
+  await page.keyboard.press("End");
+  await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(2)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(2)).toBeFocused();
 
-  await page.getByRole("tab", { name: "Simulateur d’entretien" }).click();
+  await expect(page.locator("#cp-panel-simulator")).toBeVisible();
   const simulator = page.locator("#cp-panel-simulator");
   await expect(simulator).toBeVisible();
   await expect(simulator.getByLabel("Offre à préparer")).toBeVisible();

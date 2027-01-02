@@ -38,10 +38,11 @@ try {
 
   const asset = html.match(/assets\/[A-Za-z0-9_.-]+\.js/)?.[0];
   check("Asset JS principal référencé", Boolean(asset), asset || "introuvable");
+  let mainScript = "";
   if (asset) {
     const js = await get(`/${asset}`);
     const type = js.headers.get("content-type") || "";
-    await js.arrayBuffer();
+    mainScript = await js.text();
     check(`Asset ${asset} servi en JavaScript`, js.status === 200 && type.includes("javascript"), `HTTP ${js.status}, ${type}`);
   }
 
@@ -67,6 +68,20 @@ try {
   check("Lien direct /impact servi par l'application", impactRoute.status === 200 && impactHtml.includes("assets/"), `HTTP ${impactRoute.status}`);
   const impactApi = await get("/api/impact/generate", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   check("/api/impact/generate refusé sans session (401)", impactApi.status === 401, `HTTP ${impactApi.status}`);
+
+  const copilotRoute = await get("/copilote");
+  const copilotHtml = await copilotRoute.text();
+  check("Lien direct /copilote servi par l'application", copilotRoute.status === 200 && copilotHtml.includes("assets/"), `HTTP ${copilotRoute.status}`);
+  const copilotChunk = mainScript.match(/assets\/CareerCopilot-[A-Za-z0-9_-]+\.js/)?.[0];
+  check("Chunk du Copilote référencé par l'application", Boolean(copilotChunk), copilotChunk || "introuvable");
+  if (copilotChunk) {
+    const chunk = await get(`/${copilotChunk}`);
+    const chunkType = chunk.headers.get("content-type") || "";
+    const chunkText = await chunk.text();
+    check(`Chunk ${copilotChunk} servi en JavaScript`,
+      chunk.status === 200 && chunkType.includes("javascript") && chunkText.includes("Copilote carri"),
+      `HTTP ${chunk.status}, ${chunkType}`);
+  }
 
   const discovery = await get("/api/jobs/discover", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   check("/api/jobs/discover refusé sans session (401)", discovery.status === 401, `HTTP ${discovery.status}`);
