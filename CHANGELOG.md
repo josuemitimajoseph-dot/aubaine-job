@@ -14,7 +14,8 @@ Toutes les évolutions notables de l’application web AUBAINE JOB (hors extensi
 
 ### Qualité et vérifications locales
 - `eslint .` 0 erreur, `tsc -b` OK, **393 tests** (42 fichiers), couverture **90,99 / 80,23 / 93,13 / 93,87**, build Vite OK, `check:chunks` OK (`dynamicDocx: true`, `dynamicJszip: true`, `staticDocx: false`, `staticJszip: false`), E2E **11/11** (nouveau test `/copilote`, onglets, radar, simulateur et persistance), axe-core **0 violation** sur **14 sections**.
-- Build local : entrée `assets/index-DZQNyzZq.js`, chunk `assets/CareerCopilot-CNNgIe_n.js`, CSS `assets/CareerCopilot-CHNK8cZW.css` et `assets/index-DCk0uaYV.css`. **Aucun déploiement de production effectué** (Worker et site en ligne inchangés) ; migration Supabase `20270101010000_access_validity.sql` toujours en attente d’exécution.
+- Build : entrée `assets/index-DZQNyzZq.js`, chunk `assets/CareerCopilot-CNNgIe_n.js`, CSS `assets/CareerCopilot-CHNK8cZW.css` et `assets/index-DCk0uaYV.css`.
+- **Déployé en production** sur `https://aubaine-job.josuemitimajoseph.workers.dev` (Worker `1344d4a7-6414-452a-8734-7a327884ec3b`) après CI GitHub Actions verte (eslint, tsc, tests + couverture, build, `check:chunks`, E2E + axe) ; `smoke:live` **21/21**, `/copilote` et le chunk `CareerCopilot-CNNgIe_n.js` servis en 200. Migration Supabase `20270101010000_access_validity.sql` toujours en attente d’exécution dans le SQL Editor.
 
 ## [1.6.0] — 1er janvier 2027
 
